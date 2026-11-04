@@ -16,6 +16,16 @@ Result (2026-10-08, charms inf 16 / cav 15 / arch 15): infantry wins in all thre
 1.3-2.4x per level, and still wins per design despite costing 1,500 designs against 1,320.
 Archer vs cavalry is close and flips between scenarios.
 
+CORRECTION (2026-11-04, sub-levels and a 16.5k-design budget).  The one-level "1.3-2.4x" above was
+inflated by the same round-count lumpiness: smoothed over shifted baselines, an infantry level is
+worth ~1.5x a cavalry or archer level for the first few levels and roughly linear after.  A
+shifted-baseline search then favoured archers for the WHOLE budget -- an artifact of near-tie
+fights flipping from loss to win in a few baselines.  The Monte Carlo engine (500 runs per opposing
+lineup) cannot separate whole-budget plans: all infantry 4.61%, infantry-to-17-then-archers 4.41%,
+all archers 3.86%, each +/-1.2.  Infantry first stays the default; the remainder is close to a tie.
+Sub-levels cost exactly 1/5 of a level and give 1/5 of its stat (in-game: 156 guides / 300 designs
+for +0.8% at Lv 16).
+
   python3 kingshot/charm_value.py
 """
 import copy, os, statistics, sys
