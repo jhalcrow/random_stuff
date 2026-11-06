@@ -11,6 +11,13 @@ toward T5*1, ~0.79%.  Two cavalry sub-steps can replace the last infantry one at
 Cavalry-only ~0.65%.  Next goal after this: a third piece at T5 (the ring is cheapest) for the
 3-piece T5 defense set, ~1.0% for ~1.29M satin.
 
+ROLE SPLIT (smoothed, % per attack+defense point, rally / garrison):
+    infantry 0.049 / 0.036    cavalry 0.051 / 0.010    archers 0.037 / 0.020
+    T5 3-piece set 0.38 / 0.18    T4 6-piece set 0.22 / 0.05
+Archer gear is beaten by infantry in BOTH roles for this budget (archers-max: +0.36% / +0.19% against
+infantry-only +0.44% / +0.33%).  Balanced plan: both infantry to T5*0, then ~8 cavalry sub-steps:
++0.52% / +0.26%.  Archers pay through the T5 3-piece set, with the ring as the third T5 piece.
+
   python3 kingshot/gear_substeps.py
 """
 import itertools, sys
