@@ -26,8 +26,8 @@ TIER_RANK = {'Red T3': 3, 'Red T4': 4, 'Red T5': 5}
 # your pieces: (troop type, current level) -- Governor Profile screenshot, 2026-09-11.
 # Mapping confirmed by the player: crown + necklace = cavalry, helm + pants = infantry,
 # ring + mace = archer.
-PIECES = [('inf', ('Red T4', 1)), ('inf', ('Red T4', 0)), ('cav', ('Red T3', 1)), ('cav', ('Red T3', 1)),
-          ('arch', ('Red T4', 0)), ('arch', ('Red T4', 0))]
+PIECES = [('inf', ('Red T4', 3)), ('inf', ('Red T4', 3)), ('cav', ('Red T3', 1)), ('cav', ('Red T3', 1)),
+          ('arch', ('Red T4', 1)), ('arch', ('Red T4', 0))]          # 2026-11-06 Governor Gear screen
 
 # GOVERNOR CHARMS.  Each gear piece holds 3, so 6 per troop type; each charm gives BOTH lethality
 # and health to its type (confirmed by the player), +4% each per level.  Per-level cost from
@@ -39,7 +39,7 @@ CHARM_TABLE = {12: (580, 600, 59.0), 13: (610, 780, 63.0), 14: (645, 960, 67.0),
 CHARM_STEP = 4.0
 # your charms, 2026-10-08: infantry all 16, cavalry all 15, archer all 15
 CHARMS = {'inf': [16]*6, 'cav': [15]*6, 'arch': [15]*6}
-BUDGET = dict(satin=2_638_439, threads=31_202, av=4_908)     # 2026-10-08 Governor Gear screen
+BUDGET = dict(satin=1_464_883, threads=19_428, av=3_042)     # 2026-11-06 Governor Gear screen
 MAX_STEPS = 4
 RALLY = 1_900_000
 ENEMY_SCALE = 0.9

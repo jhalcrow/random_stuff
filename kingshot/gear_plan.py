@@ -14,6 +14,11 @@ line).  Best affordable: both infantry pieces to T4*3 plus one archer star, ~2.2
 the cavalry pair to T4 for the 6-piece set, ~1.20% for 4,020 AV.  This reverses the earlier
 "cavalry pair first" advice, which came from the equal-weight shortcut.
 
+CORRECTION (2026-11-06).  Smoothed over shifted baselines (as for charms), a point of attack+defense
+is worth ~0.078-0.097% on infantry, ~0.059% on cavalry, ~0.056% on archers: infantry ~1.5x, not ~2.9x.
+Set bonuses on the same footing: T5 3-piece (+3.5 defense, all types) ~0.56%; T4 6-piece (+3.5
+attack, all types) ~0.27%.  gear_substeps.py plans in the new 1/5-star sub-steps with these values.
+
   python3 kingshot/gear_plan.py
 """
 import copy, itertools, math, os, random, statistics, sys
