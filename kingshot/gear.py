@@ -37,8 +37,8 @@ CHARM_TABLE = {12: (580, 600, 59.0), 13: (610, 780, 63.0), 14: (645, 960, 67.0),
                15: (685, 1140, 71.0), 16: (730, 1320, 75.0), 17: (780, 1500, 79.0),
                18: (835, 1680, 83.0)}
 CHARM_STEP = 4.0
-# your charms, 2026-10-08: infantry all 16, cavalry all 15, archer all 15
-CHARMS = {'inf': [16]*6, 'cav': [15]*6, 'arch': [15]*6}
+# your charms, 2026-12-01: infantry all 17, cavalry all 15, archer all 16
+CHARMS = {'inf': [17]*6, 'cav': [15]*6, 'arch': [16]*6}
 BUDGET = dict(satin=1_464_883, threads=19_428, av=3_042)     # 2026-11-06 Governor Gear screen
 MAX_STEPS = 4
 RALLY = 1_900_000
