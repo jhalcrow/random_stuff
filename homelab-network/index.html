@@ -1,0 +1,1875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Homelab Network Topology — 192.168.0.0/24</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root, html[data-theme="dark"] {
+      --background: #0b1020;
+      --content: #0f1629;
+      --card: #131c31;
+      --sidebar: #101729;
+      --border: #26324d;
+      --card-border: #26324d;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --placeholder: #64748b;
+      --primary: #38bdf8;
+      --primary-foreground: #071222;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --error: #f87171;
+      --chart-1: #60a5fa;
+      --chart-2: #a78bfa;
+      --chart-3: #2dd4bf;
+      --chart-4: #f472b6;
+      --chart-5: #fb923c;
+      --chart-6: #818cf8;
+    }
+    html[data-theme="light"] {
+      --background: #f8fafc;
+      --content: #ffffff;
+      --card: #ffffff;
+      --sidebar: #f1f5f9;
+      --border: #cbd5e1;
+      --card-border: #cbd5e1;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --placeholder: #94a3b8;
+      --primary: #0284c7;
+      --primary-foreground: #ffffff;
+      --success: #059669;
+      --warning: #d97706;
+      --error: #dc2626;
+      --chart-1: #2563eb;
+      --chart-2: #7c3aed;
+      --chart-3: #0d9488;
+      --chart-4: #db2777;
+      --chart-5: #ea580c;
+      --chart-6: #4f46e5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      overflow: hidden;
+    }
+
+    #topologySvg {
+      user-select: none;
+      touch-action: none;
+    }
+    .node-card {
+      cursor: pointer;
+      transition: filter 0.16s ease, opacity 0.2s ease;
+    }
+    .node-card:hover .card-bg {
+      stroke: var(--primary);
+      stroke-width: 2;
+    }
+    .node-card.selected .card-bg {
+      stroke: var(--primary);
+      stroke-width: 2.5;
+    }
+    .node-card.dimmed {
+      opacity: 0.22;
+    }
+    .node-card.search-hit .card-bg {
+      stroke: var(--warning);
+      stroke-width: 2.5;
+    }
+    .ts-ring {
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      pointer-events: none;
+    }
+    body.layer-tailscale .ts-ring {
+      opacity: 1;
+    }
+    .overlay-group {
+      transition: opacity 0.2s ease;
+    }
+    body:not(.layer-tailscale) .overlay-tailscale { opacity: 0; pointer-events: none; }
+    body:not(.layer-syncthing) .overlay-syncthing { opacity: 0; pointer-events: none; }
+    body:not(.layer-power) .overlay-power { opacity: 0; pointer-events: none; }
+    body:not(.layer-ha) .overlay-ha { opacity: 0; pointer-events: none; }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .flow-dash {
+      animation: dashFlow 1.8s linear infinite;
+    }
+
+    .canvas-grid {
+      background-image: radial-gradient(color-mix(in srgb, var(--border) 85%, transparent) 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 9999px; }
+
+    .layer-btn[data-active="true"] {
+      background: color-mix(in srgb, var(--primary) 16%, transparent);
+      border-color: var(--primary);
+      color: var(--foreground);
+    }
+    .preset-btn[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+  </style>
+</head>
+<body class="layer-tailscale layer-syncthing layer-power layer-ha bg-[var(--background)] text-[var(--foreground)] antialiased">
+  <div class="flex flex-col h-screen w-screen overflow-hidden">
+
+    <!-- Top Header Bar -->
+    <header class="shrink-0 bg-[var(--card)] border-b border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-[var(--border)]" style="background: color-mix(in srgb, var(--primary) 14%, transparent);">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="6" rx="1.5"/>
+            <rect x="2" y="15" width="20" height="6" rx="1.5"/>
+            <path d="M6 6h.01M6 18h.01M12 9v6"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <a href="https://github.com/jhalcrow/random_stuff" target="_blank" rel="noopener" title="View on GitHub" class="text-xs px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] no-underline transition">GitHub &nearr;</a>
+            <h1 class="text-sm font-semibold tracking-tight text-[var(--foreground)] m-0">Homelab Network Topology</h1>
+            <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">192.168.0.0/24</span>
+            <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--foreground)]" style="background: color-mix(in srgb, var(--chart-2) 14%, transparent); border-color: color-mix(in srgb, var(--chart-2) 45%, transparent);">tailnet.ts.net</span>
+            <span class="text-xs px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">Public Sanitized View</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] m-0 mt-0.5 truncate">
+            Proxmox VE 9.3.1 (<span class="font-mono">melamar</span>) &middot; UniFi OS &middot; Wi-Fi <span class="font-mono">Home-WiFi-6</span> &middot; 14 Published Apps on <span class="font-mono">pages/</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- KPI Pills & Search -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="hidden xl:flex items-center gap-1.5 text-xs">
+          <span class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] font-mono">
+            <span class="inline-block w-1.5 h-1.5 rounded-full mr-1" style="background: var(--success);"></span>49 LAN
+          </span>
+          <span class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] font-mono">7 VMs/LXCs</span>
+          <span class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] font-mono">11 Tailscale</span>
+          <span class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] font-mono" style="color: var(--chart-5);"><span id="kpiPagesCount">14</span> Pages</span>
+        </div>
+
+        <div class="relative">
+          <svg class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input id="searchInput" type="text" placeholder="Search IP, host, port, page..."
+            class="w-56 pl-8 pr-7 py-1.5 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+          <button id="clearSearchBtn" title="Clear search" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-xs leading-none">&times;</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Controls Toolbar -->
+    <div class="shrink-0 bg-[var(--sidebar)] border-b border-[var(--border)] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <!-- View Presets -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <span class="text-[var(--muted-foreground)] font-medium mr-1">Focus:</span>
+        <button class="preset-btn px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer" data-preset="all" data-active="true">Full Network</button>
+        <button class="preset-btn px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer" data-preset="proxmox">Proxmox Cluster</button>
+        <button class="preset-btn px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer" data-preset="tailscale">Tailscale Mesh</button>
+        <button class="preset-btn px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer" data-preset="wifi">UniFi &amp; Edge</button>
+        <button class="preset-btn px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer" data-preset="pages">Pages (14)</button>
+      </div>
+
+      <!-- Layer Toggles & Zoom -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <span class="text-[var(--muted-foreground)] font-medium mr-0.5">Overlays:</span>
+        <button class="layer-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] flex items-center gap-1.5 transition cursor-pointer" data-layer="tailscale" data-active="true">
+          <span class="w-2 h-2 rounded-full" style="background: var(--chart-2);"></span>Tailnet
+        </button>
+        <button class="layer-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] flex items-center gap-1.5 transition cursor-pointer" data-layer="syncthing" data-active="true">
+          <span class="w-2 h-2 rounded-full" style="background: var(--chart-3);"></span>Syncthing
+        </button>
+        <button class="layer-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] flex items-center gap-1.5 transition cursor-pointer" data-layer="power" data-active="true">
+          <span class="w-2 h-2 rounded-full" style="background: var(--warning);"></span>UPS / NUT
+        </button>
+        <button class="layer-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] flex items-center gap-1.5 transition cursor-pointer" data-layer="ha" data-active="true">
+          <span class="w-2 h-2 rounded-full" style="background: var(--chart-4);"></span>HA Control
+        </button>
+
+        <div class="h-4 w-px bg-[var(--border)] mx-1"></div>
+
+        <div class="flex items-center gap-1">
+          <button id="zoomOutBtn" title="Zoom out" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer font-mono">&minus;</button>
+          <span id="zoomLabel" class="w-11 text-center font-mono text-[var(--muted-foreground)]">100%</span>
+          <button id="zoomInBtn" title="Zoom in" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer font-mono">+</button>
+          <button id="resetViewBtn" title="Fit diagram to viewport" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer">Fit</button>
+          <button id="exportSvgBtn" title="Download vector SVG" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            SVG
+          </button>
+          <button id="themeToggleBtn" title="Toggle light/dark theme" class="px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer">Theme</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Split Workspace: Diagram Canvas + Right Inspector -->
+    <div class="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
+
+      <!-- Interactive SVG Canvas -->
+      <main id="canvasContainer" class="flex-1 relative overflow-hidden canvas-grid cursor-grab active:cursor-grabbing">
+        <svg id="topologySvg" class="w-full h-full block" viewBox="0 0 1320 1034" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrowPrimary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--muted-foreground)" />
+            </marker>
+            <marker id="arrowTs" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--chart-2)" />
+            </marker>
+            <marker id="arrowSync" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--chart-3)" />
+            </marker>
+            <marker id="arrowPower" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--warning)" />
+            </marker>
+            <marker id="arrowHa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--chart-4)" />
+            </marker>
+            <marker id="arrowPages" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--chart-5)" />
+            </marker>
+          </defs>
+
+          <g id="viewport">
+
+            <!-- =========================================================
+                 PHYSICAL & BACKBONE CONNECTIONS (UNDERLAY)
+                 ========================================================= -->
+            <g id="physicalLinks" fill="none">
+              <!-- WAN to Gateway -->
+              <line x1="258" y1="66" x2="366" y2="66" stroke="var(--muted-foreground)" stroke-width="2.2" />
+              <rect x="275" y="47" width="74" height="18" rx="4" fill="var(--background)" />
+              <text x="312" y="60" text-anchor="middle" font-size="11" font-weight="600" fill="var(--muted-foreground)">ISP WAN</text>
+
+              <!-- Gateway down to Main LAN Backbone (y=152) -->
+              <line x1="560" y1="112" x2="560" y2="152" stroke="var(--primary)" stroke-width="2.6" />
+
+              <!-- Main LAN Backbone Horizontal Bus -->
+              <line x1="406" y1="152" x2="800" y2="152" stroke="var(--primary)" stroke-width="2.6" />
+              <!-- Drop to Proxmox melamar -->
+              <line x1="406" y1="152" x2="406" y2="190" stroke="var(--primary)" stroke-width="2.4" />
+              <circle cx="406" cy="152" r="3.5" fill="var(--primary)" />
+
+              <!-- Right-Column Vertical Ethernet Distribution Trunk (x=800) -->
+              <line x1="800" y1="152" x2="800" y2="578" stroke="var(--primary)" stroke-width="2.4" />
+              <circle cx="800" cy="152" r="3.5" fill="var(--primary)" />
+
+              <!-- Taps from x=800 to Right Column blocks -->
+              <line x1="800" y1="227" x2="826" y2="227" stroke="var(--primary)" stroke-width="2" />
+              <circle cx="800" cy="227" r="3" fill="var(--primary)" />
+              <line x1="800" y1="348" x2="826" y2="348" stroke="var(--primary)" stroke-width="2" />
+              <circle cx="800" cy="348" r="3" fill="var(--primary)" />
+              <line x1="800" y1="486" x2="826" y2="486" stroke="var(--primary)" stroke-width="2" />
+              <circle cx="800" cy="486" r="3" fill="var(--primary)" />
+
+              <!-- LAN Backbone Pill Label -->
+              <rect x="468" y="139" width="184" height="24" rx="12" fill="var(--card)" stroke="var(--primary)" stroke-width="1.5" />
+              <text x="560" y="155" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--foreground)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">LAN 192.168.0.0/24</text>
+
+              <!-- Wi-Fi AP Fabric drop to Edge Distribution Bus (y=578) -->
+              <line x1="1056" y1="546" x2="1056" y2="578" stroke="var(--chart-1)" stroke-width="2.2" stroke-dasharray="5 3" />
+              <rect x="976" y="553" width="160" height="19" rx="9" fill="var(--card)" stroke="var(--chart-1)" stroke-width="1" />
+              <text x="1056" y="566" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">Wi-Fi 6 · Home-WiFi-6</text>
+
+              <!-- Tier 3 Edge Distribution Bus (y=578) -->
+              <line x1="183" y1="578" x2="1137" y2="578" stroke="var(--border)" stroke-width="2.2" />
+              <circle cx="800" cy="578" r="3.5" fill="var(--primary)" />
+              <circle cx="1056" cy="578" r="3.5" fill="var(--chart-1)" />
+
+              <!-- Drops to 4 Tier-3 Edge Segments -->
+              <line x1="183" y1="578" x2="183" y2="612" stroke="var(--border)" stroke-width="2" />
+              <line x1="501" y1="578" x2="501" y2="612" stroke="var(--border)" stroke-width="2" />
+              <line x1="819" y1="578" x2="819" y2="612" stroke="var(--border)" stroke-width="2" />
+              <line x1="1137" y1="578" x2="1137" y2="612" stroke="var(--border)" stroke-width="2" />
+            </g>
+
+            <!-- =========================================================
+                 TIER 1: WAN, UNIFI GATEWAY, TAILSCALE MESH
+                 ========================================================= -->
+
+            <!-- WAN / Internet -->
+            <g class="node-card" data-id="wan" data-group="core">
+              <rect class="card-bg" x="34" y="28" width="224" height="76" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <circle cx="62" cy="66" r="16" fill="color-mix(in srgb, var(--chart-1) 16%, transparent)" stroke="var(--chart-1)" stroke-width="1.2" />
+              <path d="M54 66h16M62 58a12 12 0 0 1 0 16M62 58a12 12 0 0 0 0 16" fill="none" stroke="var(--chart-1)" stroke-width="1.5" />
+              <text x="88" y="58" font-size="13.5" font-weight="700" fill="var(--foreground)">Internet / WAN</text>
+              <text x="88" y="76" font-size="12" fill="var(--muted-foreground)">External Uplink &amp; DNS</text>
+              <text x="88" y="92" font-size="11.5" fill="var(--muted-foreground)">Inbound: Tailscale Only</text>
+            </g>
+
+            <!-- UniFi Gateway Console -->
+            <g class="node-card" data-id="gateway" data-group="core">
+              <rect class="card-bg" x="368" y="20" width="382" height="92" rx="12" fill="var(--card)" stroke="var(--primary)" stroke-width="1.8" />
+              <rect x="368" y="20" width="6" height="92" rx="3" fill="var(--primary)" />
+              <circle cx="394" cy="44" r="4.5" fill="var(--success)" />
+              <text x="406" y="49" font-size="14" font-weight="700" fill="var(--foreground)">UniFi Gateway Console</text>
+              <rect x="652" y="32" width="84" height="22" rx="6" fill="color-mix(in srgb, var(--primary) 14%, transparent)" />
+              <text x="694" y="47" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--primary)">GATEWAY</text>
+              <text x="390" y="72" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">192.168.0.1</text>
+              <text x="492" y="72" font-size="12" fill="var(--muted-foreground)">unifi.localdomain</text>
+              <text x="390" y="94" font-size="11.5" fill="var(--muted-foreground)">DHCP &middot; Routing &middot; UniFi OS &middot; Ports 80, 443, 8080, 8443</text>
+            </g>
+
+            <!-- Tailscale Mesh Overlay -->
+            <g class="node-card" data-id="tailnet" data-group="tailscale">
+              <rect class="card-bg" x="850" y="20" width="436" height="92" rx="12" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.8" stroke-dasharray="6 3" />
+              <rect x="850" y="20" width="6" height="92" rx="3" fill="var(--chart-2)" />
+              <circle cx="876" cy="44" r="4.5" fill="var(--chart-2)" />
+              <text x="888" y="49" font-size="14" font-weight="700" fill="var(--foreground)">Tailscale Mesh (tailnet.ts.net)</text>
+              <rect x="1194" y="32" width="78" height="22" rx="6" fill="color-mix(in srgb, var(--chart-2) 16%, transparent)" />
+              <text x="1233" y="47" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--chart-2)">11 PEERS</text>
+              <text x="872" y="72" font-size="12" fill="var(--muted-foreground)">100.64.0.0/10 CGNAT Overlay &middot; MagicDNS &middot; WireGuard</text>
+              <text x="872" y="94" font-size="11.5" fill="var(--muted-foreground)">Exit Node: <tspan font-weight="600" fill="var(--foreground)">haos18.3</tspan> (100.64.0.11) &middot; All 11 No-Expiry</text>
+            </g>
+
+            <!-- =========================================================
+                 TIER 2 LEFT: PROXMOX VE 9.3.1 HYPERVISOR (melamar)
+                 ========================================================= -->
+            <g id="proxmoxCluster">
+              <g class="node-card" data-id="melamar" data-group="proxmox">
+                <rect class="card-bg" x="34" y="190" width="744" height="356" rx="14" fill="var(--card)" stroke="var(--border)" stroke-width="1.8" />
+                <rect class="ts-ring" x="31" y="187" width="750" height="362" rx="16" fill="none" stroke="var(--chart-2)" stroke-width="1.5" stroke-dasharray="5 4" />
+                <path d="M 34 204 Q 34 190 48 190 L 764 190 Q 778 190 778 204 L 778 248 L 34 248 Z" fill="color-mix(in srgb, var(--primary) 10%, var(--card))" />
+                <line x1="34" y1="248" x2="778" y2="248" stroke="var(--border)" stroke-width="1.2" />
+
+                <circle cx="56" cy="214" r="5" fill="var(--success)" />
+                <text x="70" y="219" font-size="14.5" font-weight="700" fill="var(--foreground)">Proxmox VE 9.3.1 — melamar</text>
+                <text x="302" y="219" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--primary)">192.168.0.219</text>
+                <text x="418" y="219" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--chart-2)">TS 100.64.0.10</text>
+
+                <rect x="676" y="202" width="88" height="22" rx="6" fill="color-mix(in srgb, var(--success) 16%, transparent)" />
+                <text x="720" y="217" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--success)">7 RUNNING</text>
+
+                <text x="52" y="238" font-size="11.5" fill="var(--muted-foreground)">
+                  16 vCPU &middot; RAM 9.9/30.6 GB (32%) &middot; local 13/94 GB &middot; local-lvm 188/1710 GB &middot; :22, :8006
+                </text>
+              </g>
+
+              <text x="54" y="264" font-size="11" font-weight="700" letter-spacing="0.06em" fill="var(--muted-foreground)">QEMU VIRTUAL MACHINES (2)</text>
+
+              <!-- VM 101: parmhar -->
+              <g class="node-card" data-id="parmhar" data-group="proxmox">
+                <rect class="card-bg" x="52" y="272" width="346" height="82" rx="10" fill="var(--background)" stroke="var(--border)" stroke-width="1.5" />
+                <rect class="ts-ring" x="49" y="269" width="352" height="88" rx="12" fill="none" stroke="var(--chart-2)" stroke-width="1.5" stroke-dasharray="4 3" />
+                <rect x="64" y="283" width="54" height="20" rx="5" fill="color-mix(in srgb, var(--chart-1) 18%, transparent)" />
+                <text x="91" y="297" text-anchor="middle" font-size="11" font-weight="700" fill="var(--chart-1)">VM 101</text>
+                <text x="126" y="298" font-size="13.5" font-weight="700" fill="var(--foreground)">parmhar</text>
+                <text x="200" y="298" font-size="12" fill="var(--muted-foreground)">OpenMediaVault NAS</text>
+                <text x="64" y="321" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">192.168.0.18</text>
+                <text x="166" y="321" font-size="11.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--chart-2)">TS 100.64.0.12</text>
+                <text x="64" y="341" font-size="11.5" fill="var(--muted-foreground)">2 GB RAM &middot; 32 GB Disk &middot; SMB/SSH (:22, :80, :445)</text>
+              </g>
+
+              <!-- VM 100: haos18.3 -->
+              <g class="node-card" data-id="haos" data-group="proxmox">
+                <rect class="card-bg" x="414" y="272" width="346" height="82" rx="10" fill="var(--background)" stroke="var(--border)" stroke-width="1.5" />
+                <rect class="ts-ring" x="411" y="269" width="352" height="88" rx="12" fill="none" stroke="var(--chart-2)" stroke-width="1.8" stroke-dasharray="4 3" />
+                <rect x="426" y="283" width="54" height="20" rx="5" fill="color-mix(in srgb, var(--chart-4) 20%, transparent)" />
+                <text x="453" y="297" text-anchor="middle" font-size="11" font-weight="700" fill="var(--chart-4)">VM 100</text>
+                <text x="488" y="298" font-size="13.5" font-weight="700" fill="var(--foreground)">haos18.3</text>
+                <rect x="668" y="283" width="80" height="20" rx="5" fill="color-mix(in srgb, var(--chart-2) 18%, transparent)" />
+                <text x="708" y="297" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--chart-2)">EXIT NODE</text>
+                <text x="426" y="321" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">192.168.0.91</text>
+                <text x="528" y="321" font-size="11.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--chart-2)">TS 100.64.0.11</text>
+                <text x="426" y="341" font-size="11.5" fill="var(--muted-foreground)">Home Assistant 18.3 &middot; 4 GB / 32 GB &middot; :22, :8123</text>
+              </g>
+
+              <text x="54" y="372" font-size="11" font-weight="700" letter-spacing="0.06em" fill="var(--muted-foreground)">LXC CONTAINERS (5)</text>
+
+              <!-- CT 103: nomad -->
+              <g class="node-card" data-id="nomad" data-group="proxmox">
+                <rect class="card-bg" x="52" y="380" width="226" height="70" rx="10" fill="var(--background)" stroke="var(--border)" stroke-width="1.5" />
+                <rect class="ts-ring" x="49" y="377" width="232" height="76" rx="12" fill="none" stroke="var(--chart-2)" stroke-width="1.4" stroke-dasharray="4 3" />
+                <rect x="62" y="390" width="48" height="18" rx="4" fill="color-mix(in srgb, var(--chart-5) 18%, transparent)" />
+                <text x="86" y="403" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--chart-5)">CT 103</text>
+                <text x="118" y="404" font-size="13" font-weight="700" fill="var(--foreground)">nomad</text>
+                <text x="62" y="424" font-size="11.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">.148 <tspan fill="var(--chart-2)">TS .0.13</tspan></text>
+                <text x="62" y="441" font-size="11" fill="var(--muted-foreground)">Project NOMAD &middot; 8G / 125G</text>
+              </g>
+
+              <!-- CT 104: pages -->
+              <g class="node-card" data-id="pages" data-group="proxmox">
+                <rect class="card-bg" x="293" y="380" width="226" height="70" rx="10" fill="var(--background)" stroke="var(--chart-5)" stroke-width="1.6" />
+                <rect class="ts-ring" x="290" y="377" width="232" height="76" rx="12" fill="none" stroke="var(--chart-2)" stroke-width="1.4" stroke-dasharray="4 3" />
+                <rect x="303" y="390" width="48" height="18" rx="4" fill="color-mix(in srgb, var(--chart-5) 20%, transparent)" />
+                <text x="327" y="403" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--chart-5)">CT 104</text>
+                <text x="359" y="404" font-size="13" font-weight="700" fill="var(--foreground)">pages</text>
+                <rect x="444" y="390" width="66" height="18" rx="4" fill="color-mix(in srgb, var(--chart-5) 16%, transparent)" />
+                <text x="477" y="403" text-anchor="middle" font-size="10" font-weight="700" fill="var(--chart-5)">14 SITES</text>
+                <text x="303" y="424" font-size="11.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">.143 <tspan fill="var(--chart-2)">TS .0.14</tspan></text>
+                <text x="303" y="441" font-size="11" fill="var(--muted-foreground)">Nginx Portal &middot; pages.tailnet</text>
+              </g>
+
+              <!-- CT 102: antigravity -->
+              <g class="node-card" data-id="antigravity" data-group="proxmox">
+                <rect class="card-bg" x="534" y="380" width="226" height="70" rx="10" fill="var(--background)" stroke="var(--border)" stroke-width="1.5" />
+                <rect x="544" y="390" width="48" height="18" rx="4" fill="color-mix(in srgb, var(--chart-3) 18%, transparent)" />
+                <text x="568" y="403" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--chart-3)">CT 102</text>
+                <text x="600" y="404" font-size="13" font-weight="700" fill="var(--foreground)">antigravity</text>
+                <text x="544" y="424" font-size="11.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">192.168.0.85 <tspan fill="var(--muted-foreground)">LAN</tspan></text>
+                <text x="544" y="441" font-size="11" fill="var(--muted-foreground)">melamar-agy &middot; Syncthing &middot; Cron</text>
+              </g>
+
+              <!-- CT 105: stonks -->
+              <g class="node-card" data-id="stonks" data-group="proxmox">
+                <rect class="card-bg" x="52" y="462" width="346" height="70" rx="10" fill="var(--background)" stroke="var(--border)" stroke-width="1.5" />
+                <rect class="ts-ring" x="49" y="459" width="352" height="76" rx="12" fill="none" stroke="var(--chart-2)" stroke-width="1.4" stroke-dasharray="4 3" />
+                <rect x="64" y="473" width="48" height="18" rx="4" fill="color-mix(in srgb, var(--chart-6) 20%, transparent)" />
+                <text x="88" y="486" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--chart-6)">CT 105</text>
+                <text x="120" y="487" font-size="13" font-weight="700" fill="var(--foreground)">stonks</text>
+                <text x="172" y="487" font-size="11.5" fill="var(--muted-foreground)">Options &amp; Paper Trading (:8000)</text>
+                <text x="64" y="508" font-size="11.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">192.168.0.220 <tspan fill="var(--chart-2)">TS 100.64.0.15</tspan></text>
+                <text x="64" y="523" font-size="11" fill="var(--muted-foreground)">Debian 12 LXC &middot; 3 GB / 15.6 GB &middot; Publishes /stonks/</text>
+              </g>
+
+              <!-- CT 106: jj -->
+              <g class="node-card" data-id="jj" data-group="proxmox">
+                <rect class="card-bg" x="414" y="462" width="346" height="70" rx="10" fill="var(--background)" stroke="var(--border)" stroke-width="1.5" />
+                <rect class="ts-ring" x="411" y="459" width="352" height="76" rx="12" fill="none" stroke="var(--chart-2)" stroke-width="1.4" stroke-dasharray="4 3" />
+                <rect x="426" y="473" width="48" height="18" rx="4" fill="color-mix(in srgb, var(--chart-6) 20%, transparent)" />
+                <text x="450" y="486" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--chart-6)">CT 106</text>
+                <text x="482" y="487" font-size="13" font-weight="700" fill="var(--foreground)">jj</text>
+                <text x="502" y="487" font-size="11.5" fill="var(--muted-foreground)">Jujutsu v0.47.1 + Git VCS (:22)</text>
+                <text x="426" y="508" font-size="11.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">192.168.0.169 <tspan fill="var(--chart-2)">TS 100.64.0.16</tspan></text>
+                <text x="426" y="523" font-size="11" fill="var(--muted-foreground)">Debian LXC &middot; 4 GB RAM &middot; 31.2 GB Disk</text>
+              </g>
+            </g>
+
+            <!-- =========================================================
+                 TIER 2 RIGHT: UPS, WORKSTATIONS, UNIFI WI-FI 6 FABRIC
+                 ========================================================= -->
+
+            <!-- UniFi UPS 2U -->
+            <g class="node-card" data-id="ups" data-group="core">
+              <rect class="card-bg" x="826" y="190" width="460" height="74" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <rect x="826" y="190" width="6" height="74" rx="3" fill="var(--warning)" />
+              <circle cx="850" cy="215" r="4.5" fill="var(--warning)" />
+              <text x="862" y="220" font-size="13.5" font-weight="700" fill="var(--foreground)">UniFi UPS 2U (Rack Power)</text>
+              <rect x="1192" y="203" width="80" height="20" rx="5" fill="color-mix(in srgb, var(--warning) 16%, transparent)" />
+              <text x="1232" y="217" text-anchor="middle" font-size="11" font-weight="700" fill="var(--warning)">NUT :3493</text>
+              <text x="846" y="243" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">192.168.0.14</text>
+              <text x="950" y="243" font-size="11.5" fill="var(--muted-foreground)">Standard 2U &middot; ID: nut &middot; Ports 22, 3493, 8080</text>
+            </g>
+
+            <!-- Workstations Container -->
+            <g id="workstationsGroup">
+              <rect x="826" y="280" width="460" height="134" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <text x="842" y="300" font-size="11" font-weight="700" letter-spacing="0.06em" fill="var(--muted-foreground)">WORKSTATIONS (3)</text>
+
+              <g class="node-card" data-id="shadowfax" data-group="workstation">
+                <rect class="card-bg" x="838" y="310" width="436" height="44" rx="8" fill="var(--background)" stroke="var(--border)" stroke-width="1.4" />
+                <rect class="ts-ring" x="835" y="307" width="442" height="50" rx="10" fill="none" stroke="var(--chart-2)" stroke-width="1.4" stroke-dasharray="4 3" />
+                <circle cx="854" cy="332" r="4" fill="var(--success)" />
+                <text x="866" y="329" font-size="12.5" font-weight="700" fill="var(--foreground)">shadowfax</text>
+                <text x="942" y="329" font-size="11.5" fill="var(--muted-foreground)">Win 11 Primary &middot; Wi-Fi Home-WiFi-6</text>
+                <text x="866" y="346" font-size="11.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">192.168.0.59 <tspan fill="var(--chart-2)">TS 100.64.0.17</tspan> <tspan fill="var(--chart-3)">:22000</tspan></text>
+              </g>
+
+              <g class="node-card" data-id="arcades" data-group="workstation">
+                <rect class="card-bg" x="838" y="362" width="222" height="42" rx="8" fill="var(--background)" stroke="var(--border)" stroke-width="1.4" />
+                <rect class="ts-ring" x="835" y="359" width="228" height="48" rx="10" fill="none" stroke="var(--chart-2)" stroke-width="1.4" stroke-dasharray="4 3" />
+                <text x="850" y="379" font-size="12" font-weight="700" fill="var(--foreground)">arcades <tspan font-weight="400" fill="var(--muted-foreground)">Ubuntu 26.04</tspan></text>
+                <text x="850" y="396" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--foreground)">.104 <tspan fill="var(--chart-2)">TS .0.18</tspan></text>
+              </g>
+
+              <g class="node-card" data-id="mac-client" data-group="workstation">
+                <rect class="card-bg" x="1070" y="362" width="204" height="42" rx="8" fill="var(--background)" stroke="var(--border)" stroke-width="1.4" />
+                <text x="1082" y="379" font-size="12" font-weight="700" fill="var(--foreground)">mac-client</text>
+                <text x="1082" y="396" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">192.168.0.20 · Apple</text>
+              </g>
+            </g>
+
+            <!-- UniFi Wi-Fi 6 Fabric (4 APs) -->
+            <g class="node-card" data-id="wifi-aps" data-group="wifi">
+              <rect class="card-bg" x="826" y="428" width="460" height="118" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <rect x="826" y="428" width="6" height="118" rx="3" fill="var(--chart-1)" />
+              <text x="844" y="449" font-size="11" font-weight="700" letter-spacing="0.06em" fill="var(--muted-foreground)">UNIFI WI-FI 6 ACCESS POINTS (4) · SSID: Home-WiFi-6</text>
+
+              <rect x="842" y="459" width="210" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1" />
+              <text x="852" y="474" font-size="12" font-weight="600" fill="var(--foreground)">Old Wing AP <tspan font-weight="400" fill="var(--muted-foreground)">U6-Pro</tspan></text>
+              <text x="852" y="488" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">192.168.0.23</text>
+
+              <rect x="1062" y="459" width="210" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1" />
+              <text x="1072" y="474" font-size="12" font-weight="600" fill="var(--foreground)">TV Room AP <tspan font-weight="400" fill="var(--muted-foreground)">U6-IW</tspan></text>
+              <text x="1072" y="488" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">192.168.0.24</text>
+
+              <rect x="842" y="501" width="210" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1" />
+              <text x="852" y="516" font-size="12" font-weight="600" fill="var(--foreground)">Downstairs Lounge <tspan font-weight="400" fill="var(--muted-foreground)">U6-Pro</tspan></text>
+              <text x="852" y="530" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">192.168.0.28</text>
+
+              <rect x="1062" y="501" width="210" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1" />
+              <text x="1072" y="516" font-size="12" font-weight="600" fill="var(--foreground)">Basement AP <tspan font-weight="400" fill="var(--muted-foreground)">U6-Pro</tspan></text>
+              <text x="1072" y="530" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">192.168.0.88</text>
+            </g>
+
+            <!-- =========================================================
+                 TIER 3: EDGE, AUDIO, MEDIA, IOT & CLIENT SEGMENTS
+                 ========================================================= -->
+
+            <!-- Segment 1: Audio & Streaming (7) -->
+            <g class="node-card" data-id="seg-audio" data-group="wifi">
+              <rect class="card-bg" x="34" y="612" width="298" height="190" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <rect x="34" y="612" width="298" height="5" rx="2.5" fill="var(--chart-3)" />
+              <text x="50" y="640" font-size="13.5" font-weight="700" fill="var(--foreground)">Audio &amp; Streaming</text>
+              <rect x="282" y="624" width="36" height="20" rx="10" fill="color-mix(in srgb, var(--chart-3) 18%, transparent)" />
+              <text x="300" y="638" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--chart-3)">7</text>
+              <line x1="50" y1="652" x2="316" y2="652" stroke="var(--border)" stroke-width="1" />
+
+              <text x="50" y="674" font-size="12" fill="var(--foreground)">3&times; WiiM Amp <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="var(--muted-foreground)">.25 · .37 · .174</tspan></text>
+              <text x="50" y="694" font-size="11.5" fill="var(--muted-foreground)">Basement, Backyard, Upstairs (Cast)</text>
+              <text x="50" y="720" font-size="12" fill="var(--foreground)">Google Home Max &amp; Home</text>
+              <text x="50" y="738" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">192.168.0.145 · 192.168.0.236</text>
+              <text x="50" y="764" font-size="12" fill="var(--foreground)">Echo (.33) &amp; Sonos/Speaker (.120)</text>
+              <text x="50" y="788" font-size="11" font-weight="600" fill="var(--primary)">Click to inspect all 7 devices &rarr;</text>
+            </g>
+
+            <!-- Segment 2: Media, TVs & Office (8) -->
+            <g class="node-card" data-id="seg-media" data-group="wifi">
+              <rect class="card-bg" x="352" y="612" width="298" height="190" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <rect x="352" y="612" width="298" height="5" rx="2.5" fill="var(--chart-1)" />
+              <text x="368" y="640" font-size="13.5" font-weight="700" fill="var(--foreground)">Media, TVs &amp; Office</text>
+              <rect x="600" y="624" width="36" height="20" rx="10" fill="color-mix(in srgb, var(--chart-1) 18%, transparent)" />
+              <text x="618" y="638" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--chart-1)">8</text>
+              <line x1="368" y1="652" x2="634" y2="652" stroke="var(--border)" stroke-width="1" />
+
+              <text x="368" y="674" font-size="12" fill="var(--foreground)">4&times; Smart TVs</text>
+              <text x="368" y="692" font-size="11.5" fill="var(--muted-foreground)">2&times; Sony BRAVIA, Master TV, Samsung</text>
+              <text x="368" y="718" font-size="12" fill="var(--foreground)">2&times; Google Nest Hub Displays</text>
+              <text x="368" y="736" font-size="11.5" fill="var(--muted-foreground)">Kitchen Max (.10) &middot; Bedroom (.245)</text>
+              <text x="368" y="762" font-size="11.5" fill="var(--foreground)">Panasonic 4K (.229) &middot; Canon MF750C (.111)</text>
+              <text x="368" y="788" font-size="11" font-weight="600" fill="var(--primary)">Click to inspect all 8 devices &rarr;</text>
+            </g>
+
+            <!-- Segment 3: Smart Home & IoT (3) -->
+            <g class="node-card" data-id="seg-iot" data-group="wifi">
+              <rect class="card-bg" x="670" y="612" width="298" height="190" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <rect x="670" y="612" width="298" height="5" rx="2.5" fill="var(--chart-4)" />
+              <text x="686" y="640" font-size="13.5" font-weight="700" fill="var(--foreground)">Smart Home &amp; IoT</text>
+              <rect x="918" y="624" width="36" height="20" rx="10" fill="color-mix(in srgb, var(--chart-4) 18%, transparent)" />
+              <text x="936" y="638" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--chart-4)">3</text>
+              <line x1="686" y1="652" x2="952" y2="652" stroke="var(--border)" stroke-width="1" />
+
+              <text x="686" y="676" font-size="12" fill="var(--foreground)">GE Smart Appliance <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="var(--muted-foreground)">.44</tspan></text>
+              <text x="686" y="694" font-size="11.5" fill="var(--muted-foreground)">SmartHQ WiFi Module</text>
+              <text x="686" y="720" font-size="12" fill="var(--foreground)">Espressif IoT Node <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="var(--muted-foreground)">.180</tspan></text>
+              <text x="686" y="738" font-size="11.5" fill="var(--muted-foreground)">ESP32 / ESP8266 Microcontroller</text>
+              <text x="686" y="764" font-size="12" fill="var(--foreground)">Traeger WiFIRE Grill <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="var(--muted-foreground)">.249</tspan></text>
+              <text x="686" y="788" font-size="11" font-weight="600" fill="var(--primary)">Click to inspect all 3 devices &rarr;</text>
+            </g>
+
+            <!-- Segment 4: Mobile, Vehicle & Clients (14) -->
+            <g class="node-card" data-id="seg-clients" data-group="wifi">
+              <rect class="card-bg" x="988" y="612" width="298" height="190" rx="12" fill="var(--card)" stroke="var(--border)" stroke-width="1.5" />
+              <rect class="ts-ring" x="985" y="609" width="304" height="196" rx="14" fill="none" stroke="var(--chart-2)" stroke-width="1.4" stroke-dasharray="4 3" />
+              <rect x="988" y="612" width="298" height="5" rx="2.5" fill="var(--chart-6)" />
+              <text x="1004" y="640" font-size="13.5" font-weight="700" fill="var(--foreground)">Mobile, EV &amp; Clients</text>
+              <rect x="1232" y="624" width="40" height="20" rx="10" fill="color-mix(in srgb, var(--chart-6) 18%, transparent)" />
+              <text x="1252" y="638" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--chart-6)">14</text>
+              <line x1="1004" y1="652" x2="1270" y2="652" stroke="var(--border)" stroke-width="1" />
+
+              <text x="1004" y="674" font-size="12" fill="var(--foreground)">Pixel 11 Pro Fold <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="var(--chart-2)">TS .0.19</tspan></text>
+              <text x="1004" y="692" font-size="11.5" fill="var(--muted-foreground)">.237 (+ .54 sec) &middot; Pixel 11 (.251)</text>
+              <text x="1004" y="718" font-size="12" fill="var(--foreground)">Pixel Tablet <tspan font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="var(--chart-2)">TS .0.20</tspan></text>
+              <text x="1004" y="736" font-size="11.5" fill="var(--muted-foreground)">Tesla Model 3 (.179) &middot; 2&times; Apple (.31, .52)</text>
+              <text x="1004" y="762" font-size="12" fill="var(--foreground)">+ 7 Mobile / Discovered Hosts</text>
+              <text x="1004" y="788" font-size="11" font-weight="600" fill="var(--primary)">Click to inspect all 14 devices &rarr;</text>
+            </g>
+
+            <!-- =========================================================
+                 TIER 4: PUBLISHED WEB APPS ON CT 104 pages/ (14 SITES)
+                 ========================================================= -->
+            <g id="pagesShowcase">
+              <!-- Outer Container -->
+              <g class="node-card" data-id="pages-hub" data-group="pages">
+                <rect class="card-bg" x="34" y="828" width="1252" height="190" rx="14" fill="var(--card)" stroke="var(--chart-5)" stroke-width="1.6" />
+                <path d="M 34 842 Q 34 828 48 828 L 1272 828 Q 1286 828 1286 842 L 1286 866 L 34 866 Z" fill="color-mix(in srgb, var(--chart-5) 11%, var(--card))" />
+                <line x1="34" y1="866" x2="1286" y2="866" stroke="var(--border)" stroke-width="1.1" />
+                <circle cx="56" cy="847" r="4.5" fill="var(--chart-5)" />
+                <text x="70" y="852" font-size="13.5" font-weight="700" fill="var(--foreground)">Published on CT 104 pages/</text>
+                <text x="274" y="852" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--chart-5)">http://pages.tailnet.ts.net/</text>
+                <text x="518" y="852" font-size="11.5" fill="var(--muted-foreground)">/var/www/pages/ &middot; Click any app chip to inspect</text>
+                <rect x="1156" y="836" width="114" height="22" rx="6" fill="color-mix(in srgb, var(--chart-5) 18%, transparent)" />
+                <text x="1213" y="851" text-anchor="middle" font-size="11" font-weight="700" fill="var(--chart-5)">14 PUBLISHED</text>
+              </g>
+
+              <!-- Column Dividers -->
+              <line x1="474" y1="876" x2="474" y2="1006" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3" />
+              <line x1="798" y1="876" x2="798" y2="1006" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3" />
+
+              <!-- Column 1 Header: Homelab & Tools (5) -->
+              <text x="50" y="882" font-size="10.5" font-weight="700" letter-spacing="0.06em" fill="var(--muted-foreground)">HOMELAB &amp; TOOLS (5)</text>
+
+              <g class="node-card" data-id="page-homelab-network" data-group="pages">
+                <rect class="card-bg" x="50" y="890" width="204" height="34" rx="7" fill="var(--background)" stroke="var(--chart-5)" stroke-width="1.3" />
+                <text x="60" y="904" font-size="11.5" font-weight="700" fill="var(--foreground)">Homelab Network Map</text>
+                <text x="60" y="918" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--chart-5)">/homelab-network/</text>
+              </g>
+
+              <g class="node-card" data-id="page-homelab-overview" data-group="pages">
+                <rect class="card-bg" x="262" y="890" width="204" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="272" y="904" font-size="11.5" font-weight="600" fill="var(--foreground)">Homelab Overview</text>
+                <text x="272" y="918" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/homelab-overview/</text>
+              </g>
+
+              <g class="node-card" data-id="page-stonks" data-group="pages">
+                <rect class="card-bg" x="50" y="930" width="204" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="60" y="944" font-size="11.5" font-weight="600" fill="var(--foreground)">STONKS Options Terminal</text>
+                <text x="60" y="958" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/stonks/ · from CT 105</text>
+              </g>
+
+              <g class="node-card" data-id="page-choreboard" data-group="pages">
+                <rect class="card-bg" x="262" y="930" width="204" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="272" y="944" font-size="11.5" font-weight="600" fill="var(--foreground)">Family Choreboard</text>
+                <text x="272" y="958" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/choreboard/ · SSE</text>
+              </g>
+
+              <g class="node-card" data-id="page-translator" data-group="pages">
+                <rect class="card-bg" x="50" y="970" width="416" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="60" y="984" font-size="11.5" font-weight="600" fill="var(--foreground)">West Lake Live Translator <tspan font-weight="400" fill="var(--muted-foreground)">— CN/EN Gemini 4 Live Audio</tspan></text>
+                <text x="60" y="998" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/translator/</text>
+              </g>
+
+              <!-- Column 2 Header: Research & 3D (3) -->
+              <text x="484" y="882" font-size="10.5" font-weight="700" letter-spacing="0.06em" fill="var(--muted-foreground)">RESEARCH &amp; 3D (3)</text>
+
+              <g class="node-card" data-id="page-neurips-2026-sydney" data-group="pages">
+                <rect class="card-bg" x="484" y="890" width="304" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="494" y="904" font-size="11.5" font-weight="600" fill="var(--foreground)">NeurIPS 2026 Sydney — Field Guide</text>
+                <text x="494" y="918" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/neurips-2026-sydney/</text>
+              </g>
+
+              <g class="node-card" data-id="page-home-renovation-3d" data-group="pages">
+                <rect class="card-bg" x="484" y="930" width="304" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="494" y="944" font-size="11.5" font-weight="600" fill="var(--foreground)">Home Renovation — 3D Architecture</text>
+                <text x="494" y="958" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/home-renovation-3d/</text>
+              </g>
+
+              <g class="node-card" data-id="page-hkw-re400-report" data-group="pages">
+                <rect class="card-bg" x="484" y="970" width="304" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="494" y="984" font-size="11.5" font-weight="600" fill="var(--foreground)">HKW Re=400 Periodic Orbit Report</text>
+                <text x="494" y="998" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/hkw-re400-report/</text>
+              </g>
+
+              <!-- Column 3 Header: Games & Kids Apps (6) -->
+              <text x="808" y="882" font-size="10.5" font-weight="700" letter-spacing="0.06em" fill="var(--muted-foreground)">GAMES &amp; KIDS APPS (6)</text>
+
+              <g class="node-card" data-id="page-hot-dog" data-group="pages">
+                <rect class="card-bg" x="808" y="890" width="227" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="818" y="904" font-size="11.5" font-weight="600" fill="var(--foreground)">Hot Dog (Big Diner)</text>
+                <text x="818" y="918" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/hot-dog/</text>
+              </g>
+
+              <g class="node-card" data-id="page-baby-dinosaur" data-group="pages">
+                <rect class="card-bg" x="1043" y="890" width="227" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="1053" y="904" font-size="11.5" font-weight="600" fill="var(--foreground)">Baby Dinosaur</text>
+                <text x="1053" y="918" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/baby-dinosaur/</text>
+              </g>
+
+              <g class="node-card" data-id="page-riptide-rush" data-group="pages">
+                <rect class="card-bg" x="808" y="930" width="227" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="818" y="944" font-size="11.5" font-weight="600" fill="var(--foreground)">Riptide Rush</text>
+                <text x="818" y="958" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/riptide-rush/</text>
+              </g>
+
+              <g class="node-card" data-id="page-sand-blocks" data-group="pages">
+                <rect class="card-bg" x="1043" y="930" width="227" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="1053" y="944" font-size="11.5" font-weight="600" fill="var(--foreground)">Sand Blocks (30 Lvls)</text>
+                <text x="1053" y="958" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/sand-blocks/</text>
+              </g>
+
+              <g class="node-card" data-id="page-bottle-mixer" data-group="pages">
+                <rect class="card-bg" x="808" y="970" width="227" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="818" y="984" font-size="11.5" font-weight="600" fill="var(--foreground)">Bubbles &amp; Bottles</text>
+                <text x="818" y="998" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/bottle-mixer/</text>
+              </g>
+
+              <g class="node-card" data-id="page-cozy-sorter" data-group="pages">
+                <rect class="card-bg" x="1043" y="970" width="227" height="34" rx="7" fill="var(--background)" stroke="var(--border)" stroke-width="1.2" />
+                <text x="1053" y="984" font-size="11.5" font-weight="600" fill="var(--foreground)">Pip's Woodland Sorter</text>
+                <text x="1053" y="998" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--muted-foreground)">/cozy-sorter/</text>
+              </g>
+            </g>
+
+            <!-- =========================================================
+                 LOGICAL OVERLAYS & CT 104 -> PAGES/ LINK (ABOVE CARDS)
+                 ========================================================= -->
+
+            <!-- Always-visible Nginx Hosting Lineage: CT 104 pages (406, 450) -> gutter (342) -> pages/ hub (342, 826) -->
+            <g id="pagesLineage" fill="none" pointer-events="none">
+              <path d="M 406 450 L 406 594 L 342 594 L 342 825" stroke="var(--chart-5)" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#arrowPages)" />
+              <circle cx="406" cy="450" r="3" fill="var(--chart-5)" />
+              <rect x="336" y="553" width="140" height="19" rx="9" fill="var(--card)" stroke="var(--chart-5)" stroke-width="1.1" />
+              <text x="406" y="566" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--chart-5)">Nginx :80 · pages/</text>
+            </g>
+
+            <!-- OVERLAY 1: UPS POWER / NUT (:3493) -->
+            <g class="overlay-group overlay-power" fill="none" pointer-events="none">
+              <path d="M 826 212 L 780 212" stroke="var(--warning)" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#arrowPower)" />
+              <path d="M 862 190 L 862 122 L 716 122 L 716 114" stroke="var(--warning)" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrowPower)" />
+              <rect x="756" y="113" width="96" height="19" rx="5" fill="var(--card)" stroke="var(--warning)" stroke-width="1" />
+              <text x="804" y="126" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--warning)">UPS / NUT :3493</text>
+            </g>
+
+            <!-- OVERLAY 2: TAILSCALE MESH (tailnet.ts.net) -->
+            <g class="overlay-group overlay-tailscale" fill="none" pointer-events="none">
+              <path d="M 752 66 L 846 66" stroke="var(--chart-2)" stroke-width="2" stroke-dasharray="6 4" class="flow-dash" marker-end="url(#arrowTs)" marker-start="url(#arrowTs)" />
+              <rect x="762" y="45" width="76" height="17" rx="4" fill="var(--background)" />
+              <text x="800" y="57" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--chart-2)">WireGuard</text>
+
+              <path d="M 760 296 L 789 296 L 789 144 L 1044 144 L 1044 114" stroke="var(--chart-2)" stroke-width="2.2" stroke-dasharray="6 4" class="flow-dash" marker-end="url(#arrowTs)" />
+              <rect x="892" y="134" width="140" height="20" rx="10" fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.2" />
+              <text x="962" y="148" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--chart-2)">Exit Node · haos18.3</text>
+            </g>
+
+            <!-- OVERLAY 3: SYNCTHING v2.1.7 (:22000) -->
+            <g class="overlay-group overlay-syncthing" fill="none" pointer-events="none">
+              <path d="M 730 378 L 730 366 L 792 366 L 792 332 L 836 332" stroke="var(--chart-3)" stroke-width="2.2" stroke-dasharray="5 3" class="flow-dash" marker-start="url(#arrowSync)" marker-end="url(#arrowSync)" />
+              <rect x="614" y="356" width="112" height="19" rx="9" fill="var(--card)" stroke="var(--chart-3)" stroke-width="1.2" />
+              <text x="670" y="369" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--chart-3)">Syncthing :22000</text>
+            </g>
+
+            <!-- OVERLAY 4: HOME ASSISTANT CONTROL -->
+            <g class="overlay-group overlay-ha" fill="none" pointer-events="none">
+              <path d="M 712 546 L 712 610" stroke="var(--chart-4)" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#arrowHa)" />
+              <rect x="646" y="553" width="132" height="19" rx="9" fill="var(--card)" stroke="var(--chart-4)" stroke-width="1" />
+              <text x="712" y="566" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--chart-4)">HA Control (:8123)</text>
+            </g>
+
+          </g>
+        </svg>
+
+        <!-- Bottom-left Floating Legend -->
+        <div class="absolute bottom-3 left-3 bg-[var(--card)]/95 backdrop-blur border border-[var(--border)] rounded-lg px-3 py-2 text-xs flex flex-wrap items-center gap-x-4 gap-y-1 shadow-sm pointer-events-none">
+          <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block" style="background: var(--primary);"></span>Ethernet / LAN</span>
+          <span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed inline-block" style="border-color: var(--chart-1);"></span>Wi-Fi 6 (Home-WiFi-6)</span>
+          <span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed inline-block" style="border-color: var(--chart-2);"></span>Tailscale</span>
+          <span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed inline-block" style="border-color: var(--chart-3);"></span>Syncthing</span>
+          <span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed inline-block" style="border-color: var(--chart-5);"></span>pages/ Nginx</span>
+          <span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed inline-block" style="border-color: var(--warning);"></span>UPS / NUT</span>
+        </div>
+
+        <div class="absolute bottom-3 right-3 bg-[var(--card)]/90 border border-[var(--border)] rounded-md px-2.5 py-1 text-xs text-[var(--muted-foreground)] pointer-events-none hidden md:block">
+          Drag to pan &middot; Scroll to zoom &middot; Click any node or app
+        </div>
+      </main>
+
+      <!-- Right-Side Inspector & Directory Drawer -->
+      <aside id="inspectorPanel" class="w-full md:w-80 lg:w-96 h-72 md:h-auto shrink-0 bg-[var(--card)] border-t md:border-t-0 md:border-l border-[var(--border)] flex flex-col min-h-0">
+        <!-- Inspector Tabs -->
+        <div class="shrink-0 flex border-b border-[var(--border)] text-xs font-medium">
+          <button id="tabInspect" class="flex-1 py-2.5 px-2 text-center border-b-2 border-[var(--primary)] text-[var(--foreground)] cursor-pointer">Inspect</button>
+          <button id="tabPages" class="flex-1 py-2.5 px-2 text-center border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Pages (<span id="tabPagesCount">14</span>)</button>
+          <button id="tabInventory" class="flex-1 py-2.5 px-2 text-center border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">LAN (49)</button>
+          <button id="tabTailnet" class="flex-1 py-2.5 px-2 text-center border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Tailnet</button>
+        </div>
+
+        <div id="panelContent" class="flex-1 overflow-y-auto p-4 space-y-4 text-xs"></div>
+      </aside>
+
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-md bg-[var(--foreground)] text-[var(--background)] text-xs font-medium opacity-0 pointer-events-none transition-opacity duration-200 shadow-lg">
+    Copied to clipboard
+  </div>
+
+  <script>
+    // =========================================================================
+    // PUBLISHED SITES ON CT 104 pages/ (http://pages.tailnet.ts.net/)
+    // =========================================================================
+    let PUBLISHED_PAGES = [
+      {
+        slug: "homelab-network",
+        nodeId: "page-homelab-network",
+        category: "Homelab & Tools",
+        title: "Homelab Network Topology",
+        description: "Interactive topology map of 192.168.0.0/24, Proxmox VE 9.3.1 (melamar), UniFi infrastructure, 11 Tailscale peers (tailnet.ts.net), all 49 LAN devices, and published pages.",
+        author: "Agent@shadowfax",
+        updated_at: "2026-12-19 02:27 UTC",
+        url: "/homelab-network/",
+        relatedNode: "melamar"
+      },
+      {
+        slug: "homelab-overview",
+        nodeId: "page-homelab-overview",
+        category: "Homelab & Tools",
+        title: "Homelab Infrastructure Overview",
+        description: "Live inventory summary of Proxmox VE nodes, LXCs, VMs, and Tailnet endpoints.",
+        author: "Agent@shadowfax",
+        updated_at: "2026-10-27 00:33 UTC",
+        url: "/homelab-overview/",
+        relatedNode: "melamar"
+      },
+      {
+        slug: "stonks",
+        nodeId: "page-stonks",
+        category: "Homelab & Tools",
+        title: "STONKS — Weekly Catalyst Options & Gemini Deep Research Terminal",
+        description: "7-Alpha Options Catalyst Scanner, Gemini Deep Research Dossiers, Live Weather Degree-Day Signals & Paper Trading Portfolio.",
+        author: "stonks@stonks",
+        updated_at: "2026-12-12 14:00 UTC",
+        url: "/stonks/",
+        relatedNode: "stonks"
+      },
+      {
+        slug: "choreboard",
+        nodeId: "page-choreboard",
+        category: "Homelab & Tools",
+        title: "Family Choreboard",
+        description: "Joyful Pixel Tablet Choreboard & Rewards with real-time SSE sync.",
+        author: "Antigravity Agent",
+        updated_at: "2026-10-29 11:46 UTC",
+        url: "/choreboard/",
+        relatedNode: "seg-clients"
+      },
+      {
+        slug: "translator",
+        nodeId: "page-translator",
+        category: "Homelab & Tools",
+        title: "West Lake Live Translator",
+        description: "Two-way Chinese (Hangzhou) & English live translator with Gemini 4 Live, Gemini 4 Live Translate, Gemini 4 direct audio, Silero VAD + dual-model speaker ID, and spoken Chinese replies.",
+        author: "Agent@shadowfax",
+        updated_at: "2026-12-05 05:44 UTC",
+        url: "/translator/",
+        relatedNode: "pages"
+      },
+      {
+        slug: "neurips-2026-sydney",
+        nodeId: "page-neurips-2026-sydney",
+        category: "Research & 3D",
+        title: "NeurIPS 2026 Sydney — Personal Field Guide",
+        description: "Interactive Sydney (ICC Darling Harbour) NeurIPS 2026 schedule for Gemini web pretraining data & plane Couette turbulence/ECS, with offline abstracts, board-sorted floor walks, and .ics export.",
+        author: "Agent@shadowfax",
+        updated_at: "2026-12-05 15:53 UTC",
+        url: "/neurips-2026-sydney/",
+        relatedNode: "pages"
+      },
+      {
+        slug: "home-renovation-3d",
+        nodeId: "page-home-renovation-3d",
+        category: "Research & 3D",
+        title: "Home Renovation — Interactive 3D Architectural Model",
+        description: "Interactive 3D Three.js model comparing the existing As-Built conditions and Proposed Whole-House Renovation for a residential whole-house renovation.",
+        author: "Agent@shadowfax",
+        updated_at: "2026-11-05 03:16 UTC",
+        url: "/home-renovation-3d/",
+        relatedNode: "pages"
+      },
+      {
+        slug: "hkw-re400-report",
+        nodeId: "page-hkw-re400-report",
+        category: "Research & 3D",
+        title: "HKW Re=400 Periodic Orbit Library & Follow-Up Research Report",
+        description: "Interactive 11-section publication report on the 143-orbit plane Couette flow library, symbolic dynamics on Sigma_21, dynamical zeta functions, and Threads 1–7.",
+        author: "Agent@shadowfax",
+        updated_at: "2026-10-27 01:06 UTC",
+        url: "/hkw-re400-report/",
+        relatedNode: "pages"
+      },
+      {
+        slug: "hot-dog",
+        nodeId: "page-hot-dog",
+        category: "Games & Kids Apps",
+        title: "Hot Dog",
+        description: "Big Diner Expansion: scoop ketchup drops across a scrolling counter with 7 AI rival Hot Dogs, cheering diner patrons, and 2x mustard size-ups!",
+        author: "Agent@shadowfax",
+        updated_at: "2026-12-03 13:17 UTC",
+        url: "/hot-dog/",
+        relatedNode: "pages"
+      },
+      {
+        slug: "baby-dinosaur",
+        nodeId: "page-baby-dinosaur",
+        category: "Games & Kids Apps",
+        title: "Baby Dinosaur",
+        description: "A joyful, no-reading prehistoric playground for little kids — hatch eggs, feed yummy snacks, splash in bubbles, and make music!",
+        author: "Agent@shadowfax",
+        updated_at: "2026-12-03 12:29 UTC",
+        url: "/baby-dinosaur/",
+        relatedNode: "pages"
+      },
+      {
+        slug: "riptide-rush",
+        nodeId: "page-riptide-rush",
+        category: "Games & Kids Apps",
+        title: "Riptide Rush — Swimming Obstacle Race",
+        description: "Arcade open-water swimming race: dodge surface & deep hazards, dive under obstacles, ride jetstreams, and beat three rivals to the finish arch.",
+        author: "Agent@shadowfax",
+        updated_at: "2026-12-03 06:03 UTC",
+        url: "/riptide-rush/",
+        relatedNode: "pages"
+      },
+      {
+        slug: "sand-blocks",
+        nodeId: "page-sand-blocks",
+        category: "Games & Kids Apps",
+        title: "Sand Blocks — Fairy-Tale Edition (30 Levels)",
+        description: "Mobile & desktop gravity sand block sliding puzzle game with 30 solver-verified levels, enchanted potion-bottle visuals, procedural Web Audio fairy-tale BGM, Prismatic blocks, Rune Switches, and Color-Seal gates.",
+        author: "Agent@shadowfax",
+        updated_at: "2026-11-05 04:23 UTC",
+        url: "/sand-blocks/",
+        relatedNode: "pages"
+      },
+      {
+        slug: "bottle-mixer",
+        nodeId: "page-bottle-mixer",
+        category: "Games & Kids Apps",
+        title: "Bubbles & Bottles: Cute Drink Mixer & Label Maker",
+        description: "Cute 7-level drink mixing and custom bottle label maker game for kids (Water Bottle, Fancy Grape Wine Bottle, Milk, Soda, Juice, Boba, Magic Potion).",
+        author: "Agent@shadowfax",
+        updated_at: "2026-10-31 01:35 UTC",
+        url: "/bottle-mixer/",
+        relatedNode: "pages"
+      },
+      {
+        slug: "cozy-sorter",
+        nodeId: "page-cozy-sorter",
+        category: "Games & Kids Apps",
+        title: "Pip's Cozy Woodland Sorter (12 Levels)",
+        description: "Warm & cozy storybook sorting game with Pip the Fox, 12 themed levels (108 illustrated items), gentle hints, and a 12-badge Sticker Book!",
+        author: "Agent@shadowfax",
+        updated_at: "2026-10-30 00:50 UTC",
+        url: "/cozy-sorter/",
+        relatedNode: "pages"
+      }
+    ];
+
+    // =========================================================================
+    // AUTHORITATIVE HOMELAB DEVICE DATASET (49 LAN Devices + 11 Tailscale Peers)
+    // =========================================================================
+    const ALL_DEVICES = [
+      { id: "melamar", nodeId: "melamar", name: "Proxmox Host (melamar)", ip: "192.168.0.219", mac: "Redacted (public)", hostname: "melamar.localdomain", category: "Core Servers", role: "Physical Hypervisor", vendor: "Proxmox VE 9.3.1", ports: ["22", "8006"], tsIp: "100.64.0.10", tsDns: "melamar.tailnet.ts.net", tsNoExpiry: true, specs: "16 vCPU · 9.9 / 30.6 GB RAM (32.3%) · local 13.4/93.9 GB · local-lvm 187.6/1710 GB · Uptime 85h", notes: "Kernel 7.0.14-34-pve. Hosts 2 QEMU VMs + 5 LXC containers. Protected by UniFi UPS 2U." },
+      { id: "haos", nodeId: "haos", name: "Home Assistant (haos18.3)", ip: "192.168.0.91", mac: "Redacted (public)", hostname: "homeassistant.local", category: "Core Servers", role: "VM 100 (QEMU) · Tailscale Exit Node", vendor: "Home Assistant OS 18.3", ports: ["22", "8123"], tsIp: "100.64.0.11", tsDns: "homeassistant.tailnet.ts.net", tsNoExpiry: true, specs: "2 vCPU · 4.0 GB RAM · 32.0 GB Disk · Core 2026.10.3", notes: "Primary smart home controller and active Tailscale Exit Node for remote LAN/internet routing." },
+      { id: "parmhar", nodeId: "parmhar", name: "File Server (parmhar)", ip: "192.168.0.18", mac: "Redacted (public)", hostname: "parmhar.localdomain", category: "Core Servers", role: "VM 101 (QEMU) · NAS", vendor: "OpenMediaVault / Debian 12", ports: ["22", "80", "445"], tsIp: "100.64.0.12", tsDns: "parmhar.tailnet.ts.net", tsNoExpiry: true, specs: "8 vCPU · 2.0 GB RAM · 32.0 GB Disk · Kernel 6.12.95+deb12", notes: "Network-attached SMB/CIFS file server running OpenMediaVault on Proxmox melamar." },
+      { id: "antigravity", nodeId: "antigravity", name: "Antigravity CLI (antigravity)", ip: "192.168.0.85", mac: "Redacted (public)", hostname: "antigravity.localdomain", category: "Core Servers", role: "CT 102 (LXC) · AI Agent & Ops", vendor: "Debian 12 LXC / Google Antigravity", ports: ["22", "22000"], tsIp: null, tsDns: null, specs: "4.0 GB RAM · 15.6 GB Disk · agy v1.4.4 (melamar-agy)", notes: "Headless Antigravity CLI node, real-time Syncthing v2.1.7 workspace sync with shadowfax, and 03:00 EDT daily homelab maintenance timer." },
+      { id: "nomad", nodeId: "nomad", name: "Project NOMAD (nomad)", ip: "192.168.0.148", mac: "Redacted (public)", hostname: "nomad.localdomain", category: "Core Servers", role: "CT 103 (LXC) · Knowledge & Media", vendor: "Debian 12 LXC / Crosstalk Solutions", ports: ["22", "80", "443", "8080", "9999"], tsIp: "100.64.0.13", tsDns: "nomad.tailnet.ts.net", tsNoExpiry: true, specs: "8.0 GB RAM · 125.4 GB Disk", notes: "Offline-first knowledge, media & services container on melamar." },
+      { id: "pages", nodeId: "pages", name: "Tailnet Static Web Server (pages)", ip: "192.168.0.143", mac: "Redacted (public)", hostname: "pages.localdomain", category: "Core Servers", role: "CT 104 (LXC) · Nginx Static Host", vendor: "Debian 12 LXC / Nginx", ports: ["22", "80", "443"], tsIp: "100.64.0.14", tsDns: "pages.tailnet.ts.net", tsNoExpiry: true, specs: "2.0 GB RAM · 15.6 GB Disk · /var/www/pages/", notes: "Serves 14 published dashboards, research reports, tools, and kids games at http://pages.tailnet.ts.net/." },
+      { id: "stonks", nodeId: "stonks", name: "STONKS Trading Terminal (stonks)", ip: "192.168.0.220", mac: "Redacted (public)", hostname: "stonks.localdomain", category: "Core Servers", role: "CT 105 (LXC) · Finance App", vendor: "Debian 12 LXC", ports: ["22", "8000"], tsIp: "100.64.0.15", tsDns: "stonks.tailnet.ts.net", tsNoExpiry: true, specs: "3.0 GB RAM · 15.6 GB Disk", notes: "STONKS Weekly Catalyst Options & Paper Trading Terminal (port 8000). Publishes /stonks/ to CT 104 pages." },
+      { id: "jj", nodeId: "jj", name: "Jujutsu VCS Server (jj)", ip: "192.168.0.169", mac: "Redacted (public)", hostname: "jj.localdomain", category: "Core Servers", role: "CT 106 (LXC) · Version Control", vendor: "Debian LXC / Jujutsu VCS", ports: ["22"], tsIp: "100.64.0.16", tsDns: "jj.tailnet.ts.net", tsNoExpiry: true, specs: "4.0 GB RAM · 31.2 GB Disk · jj v0.47.1 + Git 2.47.3", notes: "Private Jujutsu & Git repository hosting over SSH." },
+
+      { id: "gateway", nodeId: "gateway", name: "UniFi Gateway Console", ip: "192.168.0.1", mac: "Redacted (public)", hostname: "unifi.localdomain", category: "UniFi Infrastructure", role: "Default Gateway & Controller", vendor: "Ubiquiti Networks", ports: ["80", "443", "8080", "8443"], tsIp: null, specs: "Subnet 192.168.0.0/24 · UniFi OS", notes: "Primary router, DHCP/DNS server, firewall, and UniFi Network management controller." },
+      { id: "ups", nodeId: "ups", name: "UniFi UPS 2U", ip: "192.168.0.14", mac: "Redacted (public)", hostname: "", category: "UniFi Infrastructure", role: "Rack UPS & NUT Server", vendor: "Ubiquiti Networks", ports: ["22", "3493", "8080"], tsIp: null, specs: "UniFi UPS 2U (Standard) · NUT ID: nut", notes: "Provides battery backup to core rack gear and exposes Network UPS Tools (NUT) telemetry on TCP 3493." },
+      { id: "ap-oldwing", nodeId: "wifi-aps", name: "Old Wing AP (U6-Pro)", ip: "192.168.0.23", mac: "Redacted (public)", hostname: "OldWing-U6-Pro.localdomain", category: "UniFi Infrastructure", role: "Wi-Fi 6 Access Point", vendor: "Ubiquiti Networks", ports: ["22", "8080"], tsIp: null, notes: "UniFi 6 Pro Access Point broadcasting SSID Home-WiFi-6." },
+      { id: "ap-tvroom", nodeId: "wifi-aps", name: "TV Room AP (U6-IW)", ip: "192.168.0.24", mac: "Redacted (public)", hostname: "TVRoom-U6-IW.localdomain", category: "UniFi Infrastructure", role: "In-Wall Wi-Fi 6 AP", vendor: "Ubiquiti Networks", ports: ["22", "8080"], tsIp: null, notes: "UniFi 6 In-Wall Access Point with integrated switch ports." },
+      { id: "ap-lounge", nodeId: "wifi-aps", name: "Downstairs Lounge AP (U6-Pro)", ip: "192.168.0.28", mac: "Redacted (public)", hostname: "DownstairsLoungeU6-Pro.localdomain", category: "UniFi Infrastructure", role: "Wi-Fi 6 Access Point", vendor: "Ubiquiti Networks", ports: ["22", "8080"], tsIp: null, notes: "UniFi 6 Pro Access Point." },
+      { id: "ap-basement", nodeId: "wifi-aps", name: "Basement AP (U6-Pro)", ip: "192.168.0.88", mac: "Redacted (public)", hostname: "Basement-U6-Pro.localdomain", category: "UniFi Infrastructure", role: "Wi-Fi 6 Access Point", vendor: "Ubiquiti Networks", ports: ["22", "8080"], tsIp: null, notes: "UniFi 6 Pro Access Point." },
+
+      { id: "shadowfax", nodeId: "shadowfax", name: "Primary PC (shadowfax)", ip: "192.168.0.59", mac: "Redacted (public)", hostname: "shadowfax.localdomain", category: "Workstations", role: "Windows 11 Workstation", vendor: "Microsoft / Windows 11", ports: ["445", "22000"], tsIp: "100.64.0.17", tsDns: "shadowfax.tailnet.ts.net", tsNoExpiry: true, notes: "Primary desktop connected via Wi-Fi (Home-WiFi-6). Real-time Syncthing v2.1.7 workspace sync with antigravity (CT 102)." },
+      { id: "arcades", nodeId: "arcades", name: "Linux Workstation (arcades)", ip: "192.168.0.104", mac: "Redacted (public)", hostname: "arcades.localdomain", category: "Workstations", role: "Ubuntu 26.04.1 LTS", vendor: "ASUSTeK / AzureWave", ports: ["22"], tsIp: "100.64.0.18", tsDns: "arcades.tailnet.ts.net", tsNoExpiry: true, notes: "Ubuntu 26.04.1 LTS (AMD Phoenix1). Registered on Tailscale mesh." },
+      { id: "mac-client", nodeId: "mac-client", name: "Mac Client (mac-client)", ip: "192.168.0.20", mac: "Redacted (public)", hostname: "mac-client.localdomain", category: "Workstations", role: "macOS Workstation", vendor: "Apple Inc.", ports: [], tsIp: null, notes: "mac-client.localdomain" },
+
+      { id: "wiim-basement", nodeId: "seg-audio", name: "Basement WiiM", ip: "192.168.0.25", mac: "Redacted (public)", hostname: "", category: "Audio & Streaming", role: "WiiM Amp", vendor: "Linkplay Technology", ports: ["443", "8443", "9000"], notes: "Smart audio streaming amplifier with Google Cast." },
+      { id: "wiim-backyard", nodeId: "seg-audio", name: "Backyard WiiM", ip: "192.168.0.37", mac: "Redacted (public)", hostname: "", category: "Audio & Streaming", role: "WiiM Amp", vendor: "Linkplay Technology", ports: ["443", "8443", "9000"], notes: "Smart audio streaming amplifier with Google Cast." },
+      { id: "wiim-upstairs", nodeId: "seg-audio", name: "Upstairs WiiM", ip: "192.168.0.174", mac: "Redacted (public)", hostname: "", category: "Audio & Streaming", role: "WiiM Amp", vendor: "Linkplay Technology", ports: ["443", "8443", "9000"], notes: "Smart audio streaming amplifier with Google Cast." },
+      { id: "ghome-max", nodeId: "seg-audio", name: "Google Home Max", ip: "192.168.0.145", mac: "Redacted (public)", hostname: "Google-Home-Max.localdomain", category: "Audio & Streaming", role: "Smart Speaker", vendor: "Google LLC", ports: ["8443", "9000"], notes: "Google Assistant Smart Speaker." },
+      { id: "ghome", nodeId: "seg-audio", name: "Google Home", ip: "192.168.0.236", mac: "Redacted (public)", hostname: "Google-Home.localdomain", category: "Audio & Streaming", role: "Smart Speaker", vendor: "Google LLC", ports: ["8443", "9000"], notes: "Smart speaker." },
+      { id: "echo", nodeId: "seg-audio", name: "Amazon Echo / Device", ip: "192.168.0.33", mac: "Redacted (public)", hostname: "", category: "Audio & Streaming", role: "Smart Speaker", vendor: "Amazon Technologies", ports: [], notes: "Amazon Echo smart speaker." },
+      { id: "sonos", nodeId: "seg-audio", name: "Smart Speaker / Audio", ip: "192.168.0.120", mac: "Redacted (public)", hostname: "", category: "Audio & Streaming", role: "Smart Speaker", vendor: "Amazon / Sonos", ports: [], notes: "Networked audio speaker." },
+
+      { id: "nest-kitchen", nodeId: "seg-media", name: "Kitchen Display (Nest Hub Max)", ip: "192.168.0.10", mac: "Redacted (public)", hostname: "", category: "Media, TVs & Office", role: "Smart Display", vendor: "Google LLC", ports: ["8443", "9000"], notes: "Google Nest Hub Max Smart Display." },
+      { id: "nest-bedroom", nodeId: "seg-media", name: "Bedroom Display (Nest Hub)", ip: "192.168.0.245", mac: "Redacted (public)", hostname: "", category: "Media, TVs & Office", role: "Smart Display", vendor: "Google LLC", ports: ["8443", "9000"], notes: "Google Nest Smart Display." },
+      { id: "tv-den", nodeId: "seg-media", name: "Den TV (Sony BRAVIA)", ip: "192.168.0.38", mac: "Redacted (public)", hostname: "", category: "Media, TVs & Office", role: "Smart TV", vendor: "Sony Corporation", ports: ["80", "8443", "9000"], notes: "Sony BRAVIA TV (MT5835 Cast)." },
+      { id: "tv-sony4k", nodeId: "seg-media", name: "Sony Bravia 4K TV", ip: "192.168.0.239", mac: "Redacted (public)", hostname: "", category: "Media, TVs & Office", role: "Smart TV", vendor: "Sony Corporation", ports: ["3000"], notes: "BRAVIA 4K Smart TV." },
+      { id: "tv-master", nodeId: "seg-media", name: "Master Bedroom TV", ip: "192.168.0.71", mac: "Redacted (public)", hostname: "", category: "Media, TVs & Office", role: "Smart TV", vendor: "Google Cast / TV", ports: ["8443", "9000"], notes: "Smart TV with Google Cast." },
+      { id: "tv-samsung", nodeId: "seg-media", name: "Samsung Smart TV", ip: "192.168.0.87", mac: "Redacted (public)", hostname: "Samsung.localdomain", category: "Media, TVs & Office", role: "Smart TV", vendor: "Samsung Electronics", ports: ["8080", "9999"], notes: "Samsung Smart TV." },
+      { id: "panasonic", nodeId: "seg-media", name: "Panasonic 4K Blu-ray Player", ip: "192.168.0.229", mac: "Redacted (public)", hostname: "DP-UB820.localdomain", category: "Media, TVs & Office", role: "UHD Media Player", vendor: "Panasonic Corp.", ports: [], notes: "DP-UB820 UHD Blu-ray Player." },
+      { id: "canon", nodeId: "seg-media", name: "Canon Color Laser Printer", ip: "192.168.0.111", mac: "Redacted (public)", hostname: "canon-printer.localdomain", category: "Media, TVs & Office", role: "Network Printer", vendor: "Canon Inc.", ports: ["80", "443", "8443"], notes: "imageCLASS MF750C Series Remote UI." },
+
+      { id: "ge-app", nodeId: "seg-iot", name: "GE Smart Appliance", ip: "192.168.0.44", mac: "Redacted (public)", hostname: "ge-appliance.localdomain", category: "Smart Home & IoT", role: "Connected Appliance", vendor: "GE Appliances (SmartHQ)", ports: [], notes: "GE WiFi Module." },
+      { id: "espressif", nodeId: "seg-iot", name: "Espressif IoT Device", ip: "192.168.0.180", mac: "Redacted (public)", hostname: "espressif.localdomain", category: "Smart Home & IoT", role: "Microcontroller", vendor: "Espressif Inc.", ports: [], notes: "ESP32 / ESP8266 smart home sensor/controller." },
+      { id: "traeger", nodeId: "seg-iot", name: "Traeger WiFIRE Pellet Grill", ip: "192.168.0.249", mac: "Redacted (public)", hostname: "traeger-grill.localdomain", category: "Smart Home & IoT", role: "Smart Grill", vendor: "Traeger / Newport Media", ports: [], notes: "Traeger WiFIRE Smart Pellet Grill ." },
+
+      { id: "pixel-fold", nodeId: "seg-clients", name: "Google Pixel 11 Pro Fold", ip: "192.168.0.237", mac: "Redacted (public)", hostname: "Pixel-11-Pro-Fold.localdomain", category: "Mobile & Clients", role: "Primary Smartphone", vendor: "Google LLC", ports: [], tsIp: "100.64.0.19", tsDns: "pixel-11-pro-fold.tailnet.ts.net", tsNoExpiry: true, notes: "Primary Android smartphone with Tailscale access." },
+      { id: "pixel-fold-sec", nodeId: "seg-clients", name: "Pixel 11 Pro Fold (Secondary)", ip: "192.168.0.54", mac: "Redacted (public)", hostname: "Pixel-11-Pro-Fold.localdomain", category: "Mobile & Clients", role: "Secondary Wi-Fi", vendor: "Google LLC (Rand. MAC)", ports: [], notes: "Secondary Wi-Fi interface." },
+      { id: "pixel-11", nodeId: "seg-clients", name: "Google Pixel 11", ip: "192.168.0.251", mac: "Redacted (public)", hostname: "Pixel-11.localdomain", category: "Mobile & Clients", role: "Smartphone", vendor: "Google LLC", ports: [], notes: "Smartphone." },
+      { id: "pixel-tablet", nodeId: "seg-clients", name: "Google Pixel Tablet", ip: "192.168.0.93", mac: "Redacted (public)", hostname: "Pixel-Tablet.localdomain", category: "Mobile & Clients", role: "Tablet / Dock", vendor: "Google LLC", ports: ["8443", "9000"], tsIp: "100.64.0.20", tsDns: "pixel-tablet.tailnet.ts.net", tsNoExpiry: true, notes: "Google Pixel Tablet with Charging Speaker Dock (Cast). Runs Family Choreboard (/choreboard/)." },
+      { id: "tesla", nodeId: "seg-clients", name: "Tesla Model 3", ip: "192.168.0.179", mac: "Redacted (public)", hostname: "Tesla_Model_3.localdomain", category: "Mobile & Clients", role: "Electric Vehicle", vendor: "Tesla Inc.", ports: [], notes: "Vehicle Wi-Fi connection." },
+      { id: "apple-31", nodeId: "seg-clients", name: "Apple Device (.31)", ip: "192.168.0.31", mac: "Redacted (public)", hostname: "", category: "Mobile & Clients", role: "Apple Client", vendor: "Apple Inc.", ports: ["8080", "9999"], notes: "" },
+      { id: "apple-52", nodeId: "seg-clients", name: "Apple Device (.52)", ip: "192.168.0.52", mac: "Redacted (public)", hostname: "", category: "Mobile & Clients", role: "Apple Client", vendor: "Apple Inc.", ports: [], notes: "" },
+      { id: "mob-75", nodeId: "seg-clients", name: "Mobile Client (.75)", ip: "192.168.0.75", mac: "Redacted (public)", hostname: "", category: "Mobile & Clients", role: "Mobile Device", vendor: "Randomized MAC (Android/Linux)", ports: [], notes: "Randomized MAC (EUI-64 IPv6)." },
+      { id: "disc-42", nodeId: "seg-clients", name: "Discovered Host (.42)", ip: "192.168.0.42", mac: "Redacted (public)", hostname: "", category: "Mobile & Clients", role: "Unclassified Host", vendor: "Unknown", ports: [], notes: "Auto-discovered on 2026-10-24." },
+      { id: "disc-65", nodeId: "seg-clients", name: "Discovered Host (.65)", ip: "192.168.0.65", mac: "Redacted (public)", hostname: "", category: "Mobile & Clients", role: "Unclassified Host", vendor: "Unknown", ports: [], notes: "Auto-discovered on 2026-11-16." },
+      { id: "disc-117", nodeId: "seg-clients", name: "Discovered Host (.117)", ip: "192.168.0.117", mac: "Redacted (public)", hostname: "", category: "Mobile & Clients", role: "Unclassified Host", vendor: "Unknown", ports: [], notes: "Auto-discovered on 2026-12-14." },
+      { id: "disc-129", nodeId: "seg-clients", name: "Discovered Host (.129)", ip: "192.168.0.129", mac: "Redacted (public)", hostname: "", category: "Mobile & Clients", role: "Unclassified Host", vendor: "Unknown", ports: [], notes: "Auto-discovered on 2026-10-26." },
+      { id: "disc-132", nodeId: "seg-clients", name: "Discovered Host (.132)", ip: "192.168.0.132", mac: "Redacted (public)", hostname: "", category: "Mobile & Clients", role: "Unclassified Host", vendor: "Unknown", ports: [], notes: "Auto-discovered on 2026-10-27." },
+      { id: "disc-209", nodeId: "seg-clients", name: "Discovered Host (.209)", ip: "192.168.0.209", mac: "Redacted (public)", hostname: "", category: "Mobile & Clients", role: "Unclassified Host", vendor: "Unknown", ports: [], notes: "Auto-discovered on 2026-10-26." }
+    ];
+
+    const GROUP_META = {
+      wan: {
+        title: "Internet / ISP WAN",
+        subtitle: "Upstream Edge Connectivity",
+        badge: "EXTERNAL",
+        description: "Upstream internet uplink connected to the UniFi Gateway Console (192.168.0.1). Remote administrative and application access is tunneled through Tailscale WireGuard without exposing raw LAN ports.",
+        highlights: [
+          ["Inbound Exposure", "Tailscale Mesh (Zero open WAN admin ports)"],
+          ["Remote Exit Node", "haos18.3 (100.64.0.11)"],
+          ["Local Subnet", "192.168.0.0/24"]
+        ]
+      },
+      tailnet: {
+        title: "Tailscale Mesh (tailnet.ts.net)",
+        subtitle: "11 Registered WireGuard Peers",
+        badge: "OVERLAY VPN",
+        description: "Private point-to-point WireGuard mesh connecting Proxmox infrastructure, workstations, and mobile devices across LAN and remote networks via MagicDNS.",
+        filterFn: d => Boolean(d.tsIp)
+      },
+      "wifi-aps": {
+        title: "UniFi Wi-Fi 6 Fabric",
+        subtitle: "4 Access Points · SSID: Home-WiFi-6",
+        badge: "WIRELESS",
+        description: "Managed by the UniFi Gateway Console (192.168.0.1). Three ceiling-mounted U6-Pro units and one TV Room U6-IW provide whole-home wireless coverage.",
+        filterFn: d => d.nodeId === "wifi-aps"
+      },
+      "seg-audio": {
+        title: "Audio & Streaming",
+        subtitle: "7 Networked Audio Devices",
+        badge: "AUDIO",
+        description: "Multi-room streaming audio powered by 3× Linkplay WiiM Amps (Google Cast) plus Google Home, Amazon Echo, and Sonos speakers.",
+        filterFn: d => d.nodeId === "seg-audio"
+      },
+      "seg-media": {
+        title: "Media, TVs & Office",
+        subtitle: "8 Entertainment & Office Devices",
+        badge: "MEDIA",
+        description: "Four smart TVs, two Google Nest Hub smart displays, a Panasonic DP-UB820 UHD Blu-ray player, and a Canon MF750C color laser printer.",
+        filterFn: d => d.nodeId === "seg-media"
+      },
+      "seg-iot": {
+        title: "Smart Home & IoT",
+        subtitle: "3 Connected Appliances & Sensors",
+        badge: "IOT",
+        description: "Smart appliances and ESP microcontrollers monitored and orchestrated by Home Assistant (VM 100 · haos18.3).",
+        filterFn: d => d.nodeId === "seg-iot"
+      },
+      "seg-clients": {
+        title: "Mobile, Vehicle & Clients",
+        subtitle: "14 Personal & Discovered Endpoints",
+        badge: "CLIENTS",
+        description: "Google Pixel phones and tablet (2 on Tailscale), Tesla Model 3, Apple devices, and recently auto-discovered LAN hosts.",
+        filterFn: d => d.nodeId === "seg-clients"
+      }
+    };
+
+    // =========================================================================
+    // STATE & DOM REFERENCES
+    // =========================================================================
+    const VB_W = 1320;
+    const VB_H = 1034;
+
+    const state = {
+      selectedNodeId: null,
+      activeTab: "inspect",
+      activePreset: "all",
+      searchQuery: "",
+      scale: 1,
+      tx: 0,
+      ty: 0,
+      isPanning: false,
+      panStartX: 0,
+      panStartY: 0,
+      startTx: 0,
+      startTy: 0
+    };
+
+    const svg = document.getElementById("topologySvg");
+    const viewport = document.getElementById("viewport");
+    const canvasContainer = document.getElementById("canvasContainer");
+    const panelContent = document.getElementById("panelContent");
+    const searchInput = document.getElementById("searchInput");
+    const clearSearchBtn = document.getElementById("clearSearchBtn");
+    const zoomLabel = document.getElementById("zoomLabel");
+    const toast = document.getElementById("toast");
+
+    // =========================================================================
+    // PAN & ZOOM ENGINE
+    // =========================================================================
+    function applyTransform() {
+      viewport.setAttribute("transform", `translate(${state.tx.toFixed(1)}, ${state.ty.toFixed(1)}) scale(${state.scale.toFixed(3)})`);
+      zoomLabel.textContent = `${Math.round(state.scale * 100)}%`;
+    }
+
+    function resetView() {
+      state.scale = 1;
+      state.tx = 0;
+      state.ty = 0;
+      applyTransform();
+    }
+
+    function zoomAround(factor, clientX, clientY) {
+      const rect = svg.getBoundingClientRect();
+      const scaleToSvg = Math.min(rect.width / VB_W, rect.height / VB_H);
+      const offsetX = (rect.width - VB_W * scaleToSvg) / 2;
+      const offsetY = (rect.height - VB_H * scaleToSvg) / 2;
+
+      const svgX = (clientX - rect.left - offsetX) / scaleToSvg;
+      const svgY = (clientY - rect.top - offsetY) / scaleToSvg;
+
+      const nextScale = Math.min(2.8, Math.max(0.55, state.scale * factor));
+      const ratio = nextScale / state.scale;
+      state.tx = svgX - (svgX - state.tx) * ratio;
+      state.ty = svgY - (svgY - state.ty) * ratio;
+      state.scale = nextScale;
+      applyTransform();
+    }
+
+    canvasContainer.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      zoomAround(factor, e.clientX, e.clientY);
+    }, { passive: false });
+
+    canvasContainer.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".node-card") && e.button === 0) return;
+      state.isPanning = true;
+      state.panStartX = e.clientX;
+      state.panStartY = e.clientY;
+      state.startTx = state.tx;
+      state.startTy = state.ty;
+      canvasContainer.setPointerCapture(e.pointerId);
+    });
+
+    canvasContainer.addEventListener("pointermove", (e) => {
+      if (!state.isPanning) return;
+      const rect = svg.getBoundingClientRect();
+      const scaleToSvg = Math.min(rect.width / VB_W, rect.height / VB_H);
+      state.tx = state.startTx + (e.clientX - state.panStartX) / scaleToSvg;
+      state.ty = state.startTy + (e.clientY - state.panStartY) / scaleToSvg;
+      applyTransform();
+    });
+
+    canvasContainer.addEventListener("pointerup", () => { state.isPanning = false; });
+    canvasContainer.addEventListener("pointercancel", () => { state.isPanning = false; });
+
+    document.getElementById("zoomInBtn").addEventListener("click", () => {
+      const r = svg.getBoundingClientRect();
+      zoomAround(1.18, r.left + r.width / 2, r.top + r.height / 2);
+    });
+    document.getElementById("zoomOutBtn").addEventListener("click", () => {
+      const r = svg.getBoundingClientRect();
+      zoomAround(0.84, r.left + r.width / 2, r.top + r.height / 2);
+    });
+    document.getElementById("resetViewBtn").addEventListener("click", resetView);
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.style.opacity = "1";
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { toast.style.opacity = "0"; }, 1700);
+    }
+
+    function copyText(val) {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(val).then(() => showToast(`Copied ${val}`)).catch(() => fallbackCopy(val));
+      } else {
+        fallbackCopy(val);
+      }
+    }
+    function fallbackCopy(val) {
+      const ta = document.createElement("textarea");
+      ta.value = val;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast(`Copied ${val}`);
+      } catch (e) {
+        showToast("Copy failed");
+      }
+      document.body.removeChild(ta);
+    }
+
+    (function initTheme() {
+      const saved = localStorage.getItem("homelab-network-theme");
+      const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+      const initial = saved || (prefersLight ? "light" : "dark");
+      const btn = document.getElementById("themeToggleBtn");
+      function applyTheme(t) {
+        document.documentElement.setAttribute("data-theme", t);
+        if (btn) btn.textContent = t === "dark" ? "Light" : "Dark";
+      }
+      applyTheme(initial);
+      if (btn) {
+        btn.addEventListener("click", () => {
+          const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+          localStorage.setItem("homelab-network-theme", next);
+          applyTheme(next);
+        });
+      }
+    })();
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function renderPorts(ports) {
+      if (!ports || !ports.length) return `<span class="text-[var(--muted-foreground)]">None detected</span>`;
+      return ports.map(p => `<span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[var(--foreground)]">:${esc(p)}</span>`).join(" ");
+    }
+
+    function pageTailnetUrl(p) {
+      return `http://pages.tailnet.ts.net${p.url}`;
+    }
+
+    function pageLanUrl(p) {
+      return `http://192.168.0.143${p.url}`;
+    }
+
+    // =========================================================================
+    // FOCUS PRESETS & SEARCH HIGHLIGHTING
+    // =========================================================================
+    function updateCanvasHighlights() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const cards = document.querySelectorAll(".node-card");
+
+      const matchedNodeIds = new Set();
+      if (q) {
+        ALL_DEVICES.forEach(d => {
+          const hay = [d.name, d.ip, d.hostname, d.vendor, d.role, d.tsIp, d.tsDns, d.notes, ...(d.ports || [])].filter(Boolean).join(" ").toLowerCase();
+          if (hay.includes(q)) matchedNodeIds.add(d.nodeId);
+        });
+        PUBLISHED_PAGES.forEach(p => {
+          const hay = [p.slug, p.title, p.description, p.category, p.author, p.url].filter(Boolean).join(" ").toLowerCase();
+          if (hay.includes(q)) {
+            matchedNodeIds.add(p.nodeId);
+            matchedNodeIds.add("pages-hub");
+          }
+        });
+        if ("tailscale tailnet wireguard exit".includes(q)) matchedNodeIds.add("tailnet");
+        if ("wan internet isp".includes(q)) matchedNodeIds.add("wan");
+      }
+
+      const tsNodeIds = new Set(["tailnet", ...ALL_DEVICES.filter(d => d.tsIp).map(d => d.nodeId)]);
+
+      cards.forEach(el => {
+        const id = el.dataset.id;
+        const grp = el.dataset.group;
+        el.classList.toggle("selected", id === state.selectedNodeId);
+        el.classList.toggle("search-hit", q.length > 0 && matchedNodeIds.has(id));
+
+        let dim = false;
+        if (q.length > 0) {
+          dim = !matchedNodeIds.has(id);
+        } else if (state.activePreset === "proxmox") {
+          dim = grp !== "proxmox" && id !== "gateway" && id !== "ups";
+        } else if (state.activePreset === "tailscale") {
+          dim = !tsNodeIds.has(id);
+        } else if (state.activePreset === "wifi") {
+          dim = grp !== "wifi" && id !== "gateway" && id !== "shadowfax";
+        } else if (state.activePreset === "pages") {
+          dim = grp !== "pages" && id !== "pages" && id !== "stonks" && id !== "tailnet";
+        }
+        el.classList.toggle("dimmed", dim);
+      });
+    }
+
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.activePreset = btn.dataset.preset;
+        document.querySelectorAll(".preset-btn").forEach(b => b.dataset.active = (b === btn) ? "true" : "false");
+
+        if (state.activePreset === "proxmox") {
+          state.scale = 1.38; state.tx = 18; state.ty = -210;
+          applyTransform();
+        } else if (state.activePreset === "tailscale") {
+          document.body.classList.add("layer-tailscale");
+          document.querySelector('.layer-btn[data-layer="tailscale"]').dataset.active = "true";
+          resetView();
+        } else if (state.activePreset === "wifi") {
+          state.scale = 1.08; state.tx = -30; state.ty = -75;
+          applyTransform();
+        } else if (state.activePreset === "pages") {
+          state.scale = 1.04; state.tx = -26; state.ty = -60;
+          applyTransform();
+          setTab("pages");
+        } else {
+          resetView();
+        }
+        updateCanvasHighlights();
+      });
+    });
+
+    document.querySelectorAll(".layer-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const layer = btn.dataset.layer;
+        const active = btn.dataset.active === "true";
+        btn.dataset.active = active ? "false" : "true";
+        document.body.classList.toggle(`layer-${layer}`, !active);
+      });
+    });
+
+    searchInput.addEventListener("input", () => {
+      state.searchQuery = searchInput.value;
+      clearSearchBtn.classList.toggle("hidden", !state.searchQuery);
+      updateCanvasHighlights();
+      const q = state.searchQuery.trim().toLowerCase();
+      if (q) {
+        const pageHits = PUBLISHED_PAGES.some(p => [p.slug, p.title, p.description, p.category].join(" ").toLowerCase().includes(q));
+        const devHits = ALL_DEVICES.some(d => [d.name, d.ip, d.hostname, d.role, d.tsIp, d.notes, ...(d.ports || [])].filter(Boolean).join(" ").toLowerCase().includes(q));
+        if (pageHits && !devHits) {
+          setTab("pages");
+          return;
+        }
+        if (state.activeTab !== "inventory" && state.activeTab !== "pages") {
+          setTab("inventory");
+          return;
+        }
+      }
+      renderPanel();
+    });
+
+    clearSearchBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      state.searchQuery = "";
+      clearSearchBtn.classList.add("hidden");
+      updateCanvasHighlights();
+      renderPanel();
+    });
+
+    document.querySelectorAll(".node-card").forEach(el => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        state.selectedNodeId = el.dataset.id;
+        if (state.selectedNodeId === "pages-hub") {
+          setTab("pages");
+        } else {
+          setTab("inspect");
+        }
+        updateCanvasHighlights();
+      });
+    });
+
+    svg.addEventListener("click", (e) => {
+      if (!e.target.closest(".node-card")) {
+        state.selectedNodeId = null;
+        updateCanvasHighlights();
+        if (state.activeTab === "inspect") renderPanel();
+      }
+    });
+
+    // =========================================================================
+    // INSPECTOR & DIRECTORY RENDERING
+    // =========================================================================
+    function setTab(tab) {
+      state.activeTab = tab;
+      ["inspect", "pages", "inventory", "tailnet"].forEach(t => {
+        const btn = document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}`);
+        const active = t === tab;
+        btn.style.borderBottomColor = active ? "var(--primary)" : "transparent";
+        btn.classList.toggle("text-[var(--foreground)]", active);
+        btn.classList.toggle("text-[var(--muted-foreground)]", !active);
+      });
+      renderPanel();
+    }
+
+    document.getElementById("tabInspect").addEventListener("click", () => setTab("inspect"));
+    document.getElementById("tabPages").addEventListener("click", () => setTab("pages"));
+    document.getElementById("tabInventory").addEventListener("click", () => setTab("inventory"));
+    document.getElementById("tabTailnet").addEventListener("click", () => setTab("tailnet"));
+
+    function renderPageDetailCard(p) {
+      const tUrl = pageTailnetUrl(p);
+      const lUrl = pageLanUrl(p);
+      return `
+        <div class="space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wide" style="color: var(--chart-5);">${esc(p.category || "Published Page")}</div>
+              <h2 class="text-sm font-bold text-[var(--foreground)] m-0 mt-0.5">${esc(p.title)}</h2>
+              <div class="font-mono text-[var(--muted-foreground)] mt-0.5">${esc(p.url)}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-xs font-medium shrink-0" style="background: color-mix(in srgb, var(--chart-5) 16%, transparent); color: var(--chart-5);">pages/</span>
+          </div>
+
+          <p class="text-[var(--muted-foreground)] leading-relaxed m-0">${esc(p.description)}</p>
+
+          <div class="rounded-md px-3 py-2 border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">
+            Hosted privately on Tailnet (<span class="font-mono text-[var(--foreground)]">CT 104 pages</span>) &mdash; not exposed to the public internet.
+          </div>
+
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] divide-y divide-[var(--border)]">
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-[var(--muted-foreground)]">Tailnet URL</span>
+              <button onclick="copyText('${esc(tUrl)}')" class="font-mono text-[var(--primary)] hover:underline truncate max-w-[190px] cursor-pointer" title="${esc(tUrl)}">pages.tailnet...${esc(p.url)}</button>
+            </div>
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-[var(--muted-foreground)]">LAN URL</span>
+              <span class="font-mono text-[var(--muted-foreground)] truncate max-w-[190px]">192.168.0.143${esc(p.url)}</span>
+            </div>
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-[var(--muted-foreground)]">Hosted On</span>
+              <button onclick="focusNode('pages')" class="font-mono text-[var(--foreground)] hover:text-[var(--primary)] cursor-pointer">CT 104 · pages (.143)</button>
+            </div>
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-[var(--muted-foreground)]">Author</span>
+              <span class="font-mono text-[var(--foreground)]">${esc(p.author || "Agent")}</span>
+            </div>
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-[var(--muted-foreground)]">Last Updated</span>
+              <span class="font-mono text-[var(--muted-foreground)]">${esc(p.updated_at || "")}</span>
+            </div>
+          </div>
+
+          ${p.relatedNode && p.relatedNode !== "pages" ? `
+          <button onclick="focusNode('${esc(p.relatedNode)}')" class="w-full py-2 px-3 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-left flex items-center justify-between cursor-pointer">
+            <span class="text-[var(--muted-foreground)]">Related infrastructure node</span>
+            <span class="font-semibold text-[var(--primary)]">Inspect ${esc(p.relatedNode)} &rarr;</span>
+          </button>` : ""}
+        </div>
+      `;
+    }
+
+    function renderPageRow(p) {
+      const tUrl = pageTailnetUrl(p);
+      return `
+        <div onclick="selectPageBySlug('${esc(p.slug)}')" class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--chart-5)] transition cursor-pointer space-y-1">
+          <div class="flex items-start justify-between gap-2">
+            <span class="font-semibold text-[var(--foreground)] leading-snug">${esc(p.title)}</span>
+            <span class="px-1.5 py-0.5 rounded border border-[var(--border)] font-mono shrink-0 text-[var(--muted-foreground)]">Tailnet</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
+            <span class="font-mono" style="color: var(--chart-5);">${esc(p.url)}</span>
+            <span class="font-mono text-[11px] shrink-0">${esc((p.updated_at || "").slice(0, 10))}</span>
+          </div>
+          <div class="text-[var(--muted-foreground)] line-clamp-2 leading-relaxed">${esc(p.description)}</div>
+        </div>
+      `;
+    }
+
+    window.selectPageBySlug = function(slug) {
+      const p = PUBLISHED_PAGES.find(x => x.slug === slug);
+      if (!p) return;
+      state.selectedNodeId = p.nodeId || "pages-hub";
+      state.activeTab = "inspect";
+      setTab("inspect");
+      updateCanvasHighlights();
+      panelContent.innerHTML = `
+        <button onclick="setTab('pages')" class="text-xs text-[var(--primary)] hover:underline cursor-pointer mb-1 inline-flex items-center gap-1">&larr; All Published Pages (${PUBLISHED_PAGES.length})</button>
+        ${renderPageDetailCard(p)}
+      `;
+    };
+
+    function renderDeviceDetailCard(d) {
+      return `
+        <div class="space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">${esc(d.role || d.category)}</div>
+              <h2 class="text-sm font-bold text-[var(--foreground)] m-0 mt-0.5">${esc(d.name)}</h2>
+              ${d.hostname ? `<div class="font-mono text-[var(--muted-foreground)] mt-0.5">${esc(d.hostname)}</div>` : ""}
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-xs font-medium shrink-0" style="background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success);">Online</span>
+          </div>
+
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] divide-y divide-[var(--border)]">
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-[var(--muted-foreground)]">LAN IP</span>
+              <button onclick="copyText('${esc(d.ip)}')" class="font-mono font-semibold text-[var(--foreground)] hover:text-[var(--primary)] cursor-pointer" title="Copy IP">${esc(d.ip)}</button>
+            </div>
+            ${d.tsIp ? `
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-[var(--muted-foreground)]">Tailscale IP</span>
+              <button onclick="copyText('${esc(d.tsIp)}')" class="font-mono font-semibold hover:underline cursor-pointer" style="color: var(--chart-2);" title="Copy Tailscale IP">${esc(d.tsIp)}</button>
+            </div>
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-[var(--muted-foreground)]">MagicDNS</span>
+              <button onclick="copyText('${esc(d.tsDns)}')" class="font-mono text-[var(--foreground)] hover:text-[var(--primary)] truncate max-w-[190px] cursor-pointer" title="${esc(d.tsDns)}">${esc(d.tsDns)}</button>
+            </div>` : ""}
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-[var(--muted-foreground)]">MAC Address</span>
+              <span class="font-mono text-[var(--muted-foreground)]">Redacted (public view)</span>
+            </div>
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <span class="text-[var(--muted-foreground)]">Vendor / OS</span>
+              <span class="text-right text-[var(--foreground)]">${esc(d.vendor)}</span>
+            </div>
+          </div>
+
+          ${d.specs ? `
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3">
+            <div class="text-[var(--muted-foreground)] font-medium mb-1">Resources &amp; Runtime</div>
+            <div class="text-[var(--foreground)] leading-relaxed">${esc(d.specs)}</div>
+          </div>` : ""}
+
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3">
+            <div class="text-[var(--muted-foreground)] font-medium mb-1.5">Open Ports</div>
+            <div class="flex flex-wrap gap-1.5">${renderPorts(d.ports)}</div>
+          </div>
+
+          ${d.notes ? `
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3">
+            <div class="text-[var(--muted-foreground)] font-medium mb-1">Notes</div>
+            <div class="text-[var(--foreground)] leading-relaxed">${esc(d.notes)}</div>
+          </div>` : ""}
+        </div>
+      `;
+    }
+
+    function renderDeviceRow(d) {
+      return `
+        <div onclick="selectDeviceById('${esc(d.id)}')" class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] transition cursor-pointer space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-[var(--foreground)] truncate">${esc(d.name)}</span>
+            <span class="font-mono text-[var(--primary)] shrink-0">${esc(d.ip)}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
+            <span class="truncate">${esc(d.role || d.vendor)}</span>
+            ${d.tsIp ? `<span class="font-mono shrink-0" style="color: var(--chart-2);">TS ${esc(d.tsIp)}</span>` : `<span class="text-[var(--muted-foreground)] shrink-0">LAN</span>`}
+          </div>
+          ${d.ports && d.ports.length ? `<div class="flex flex-wrap gap-1 pt-0.5">${d.ports.map(p => `<span class="px-1 py-0.2 rounded border border-[var(--border)] font-mono text-[var(--muted-foreground)]">:${esc(p)}</span>`).join("")}</div>` : ""}
+        </div>
+      `;
+    }
+
+    window.selectDeviceById = function(deviceId) {
+      const d = ALL_DEVICES.find(x => x.id === deviceId);
+      if (!d) return;
+      const hasGroup = Boolean(GROUP_META[d.nodeId]);
+      state.selectedNodeId = d.nodeId;
+      state.activeTab = "inspect";
+      setTab("inspect");
+      updateCanvasHighlights();
+      const backTarget = hasGroup
+        ? `state.selectedNodeId='${esc(d.nodeId)}'; renderPanel();`
+        : `state.selectedNodeId=null; updateCanvasHighlights(); renderPanel();`;
+      const backLabel = hasGroup ? GROUP_META[d.nodeId].title : "Summary";
+      panelContent.innerHTML = `
+        <button onclick="${backTarget}" class="text-xs text-[var(--primary)] hover:underline cursor-pointer mb-1 inline-flex items-center gap-1">&larr; Back to ${esc(backLabel)}</button>
+        ${renderDeviceDetailCard(d)}
+      `;
+    };
+
+    function renderOverview() {
+      return `
+        <div class="space-y-4">
+          <div>
+            <h2 class="text-sm font-bold text-[var(--foreground)] m-0">Homelab Summary</h2>
+            <p class="text-[var(--muted-foreground)] mt-1 leading-relaxed">
+              Click any infrastructure node, segment, or published <span class="font-mono">pages/</span> app chip on the canvas to inspect details or open it directly.
+            </p>
+          </div>
+
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-[var(--foreground)]">Proxmox VE 9.3.1 (melamar)</span>
+              <span class="font-mono text-[var(--success)]">Up 85h</span>
+            </div>
+            <div class="space-y-2">
+              <div>
+                <div class="flex justify-between text-[var(--muted-foreground)] mb-1"><span>RAM Usage</span><span class="font-mono text-[var(--foreground)]">9.9 / 30.6 GB (32%)</span></div>
+                <div class="w-full h-1.5 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full rounded-full" style="width: 32.3%; background: var(--primary);"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between text-[var(--muted-foreground)] mb-1"><span>local-lvm (VM/CT Disks)</span><span class="font-mono text-[var(--foreground)]">187.6 / 1710 GB (11%)</span></div>
+                <div class="w-full h-1.5 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full rounded-full" style="width: 11%; background: var(--chart-3);"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between text-[var(--muted-foreground)] mb-1"><span>local (ISO/Backups)</span><span class="font-mono text-[var(--foreground)]">13.4 / 93.9 GB (14%)</span></div>
+                <div class="w-full h-1.5 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full rounded-full" style="width: 14.3%; background: var(--chart-1);"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
+            <div class="font-semibold text-[var(--foreground)]">Subnet &amp; Services Breakdown</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="focusNode('melamar')" class="p-2 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-left cursor-pointer">
+                <div class="font-mono text-sm font-bold text-[var(--foreground)]">8</div>
+                <div class="text-[var(--muted-foreground)]">Servers &amp; VMs</div>
+              </button>
+              <button onclick="setTab('pages')" class="p-2 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--chart-5)] text-left cursor-pointer">
+                <div class="font-mono text-sm font-bold" style="color: var(--chart-5);">${PUBLISHED_PAGES.length}</div>
+                <div class="text-[var(--muted-foreground)]">Published pages/</div>
+              </button>
+              <button onclick="focusNode('wifi-aps')" class="p-2 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-left cursor-pointer">
+                <div class="font-mono text-sm font-bold text-[var(--foreground)]">6</div>
+                <div class="text-[var(--muted-foreground)]">UniFi Infra</div>
+              </button>
+              <button onclick="focusNode('shadowfax')" class="p-2 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-left cursor-pointer">
+                <div class="font-mono text-sm font-bold text-[var(--foreground)]">3</div>
+                <div class="text-[var(--muted-foreground)]">Workstations</div>
+              </button>
+              <button onclick="focusNode('seg-audio')" class="p-2 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-left cursor-pointer">
+                <div class="font-mono text-sm font-bold text-[var(--foreground)]">7</div>
+                <div class="text-[var(--muted-foreground)]">Audio / WiiM</div>
+              </button>
+              <button onclick="focusNode('seg-media')" class="p-2 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-left cursor-pointer">
+                <div class="font-mono text-sm font-bold text-[var(--foreground)]">8</div>
+                <div class="text-[var(--muted-foreground)]">Media &amp; Office</div>
+              </button>
+              <button onclick="focusNode('seg-iot')" class="p-2 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-left cursor-pointer">
+                <div class="font-mono text-sm font-bold text-[var(--foreground)]">3</div>
+                <div class="text-[var(--muted-foreground)]">Smart Home / IoT</div>
+              </button>
+              <button onclick="focusNode('seg-clients')" class="p-2 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-left cursor-pointer">
+                <div class="font-mono text-sm font-bold text-[var(--foreground)]">14</div>
+                <div class="text-[var(--muted-foreground)]">Mobile &amp; EV</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
+            <div class="font-semibold text-[var(--foreground)]">Active Overlay &amp; Sync Links</div>
+            <ul class="space-y-1.5 text-[var(--muted-foreground)] m-0 pl-0 list-none">
+              <li class="flex items-start gap-2"><span class="w-2 h-2 rounded-full mt-1 shrink-0" style="background: var(--chart-2);"></span><span><strong class="text-[var(--foreground)]">Tailscale Exit Node:</strong> <span class="font-mono">haos18.3</span> (100.64.0.11)</span></li>
+              <li class="flex items-start gap-2"><span class="w-2 h-2 rounded-full mt-1 shrink-0" style="background: var(--chart-3);"></span><span><strong class="text-[var(--foreground)]">Syncthing v2.1.7:</strong> <span class="font-mono">shadowfax</span> &harr; <span class="font-mono">antigravity</span> (:22000)</span></li>
+              <li class="flex items-start gap-2"><span class="w-2 h-2 rounded-full mt-1 shrink-0" style="background: var(--chart-5);"></span><span><strong class="text-[var(--foreground)]">Tailnet Web Portal:</strong> <span class="font-mono">CT 104 pages</span> hosting ${PUBLISHED_PAGES.length} apps</span></li>
+              <li class="flex items-start gap-2"><span class="w-2 h-2 rounded-full mt-1 shrink-0" style="background: var(--warning);"></span><span><strong class="text-[var(--foreground)]">UPS Telemetry:</strong> UniFi UPS 2U NUT server (:3493)</span></li>
+            </ul>
+          </div>
+        </div>
+      `;
+    }
+
+    window.focusNode = function(nodeId) {
+      state.selectedNodeId = nodeId;
+      setTab("inspect");
+      updateCanvasHighlights();
+    };
+
+    function renderPanel() {
+      if (state.activeTab === "inspect") {
+        if (!state.selectedNodeId) {
+          panelContent.innerHTML = renderOverview();
+          return;
+        }
+
+        // Check published page chip click
+        const pageMatch = PUBLISHED_PAGES.find(p => p.nodeId === state.selectedNodeId);
+        if (pageMatch) {
+          panelContent.innerHTML = `
+            <button onclick="setTab('pages')" class="text-xs text-[var(--primary)] hover:underline cursor-pointer">&larr; All Published Pages (${PUBLISHED_PAGES.length})</button>
+            ${renderPageDetailCard(pageMatch)}
+          `;
+          return;
+        }
+
+        // Direct single-device node
+        const single = ALL_DEVICES.find(d => d.id === state.selectedNodeId);
+        if (single) {
+          let extra = "";
+          if (single.id === "melamar") {
+            const guests = ALL_DEVICES.filter(d => ["haos", "parmhar", "antigravity", "nomad", "pages", "stonks", "jj"].includes(d.id));
+            extra = `
+              <div class="pt-2 space-y-2">
+                <div class="font-semibold text-[var(--foreground)]">Hosted VMs &amp; LXCs (${guests.length})</div>
+                ${guests.map(renderDeviceRow).join("")}
+              </div>`;
+          } else if (single.id === "pages") {
+            extra = `
+              <div class="pt-2 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="font-semibold text-[var(--foreground)]">Published Sites (${PUBLISHED_PAGES.length})</span>
+                  <span class="font-mono text-[var(--muted-foreground)]">Private Tailnet</span>
+                </div>
+                ${PUBLISHED_PAGES.map(renderPageRow).join("")}
+              </div>`;
+          }
+          panelContent.innerHTML = `
+            <button onclick="state.selectedNodeId=null; updateCanvasHighlights(); renderPanel();" class="text-xs text-[var(--primary)] hover:underline cursor-pointer">&larr; Back to Summary</button>
+            ${renderDeviceDetailCard(single)}
+            ${extra}
+          `;
+          return;
+        }
+
+        // Group node
+        const grp = GROUP_META[state.selectedNodeId];
+        if (grp) {
+          const members = grp.filterFn ? ALL_DEVICES.filter(grp.filterFn) : [];
+          panelContent.innerHTML = `
+            <button onclick="state.selectedNodeId=null; updateCanvasHighlights(); renderPanel();" class="text-xs text-[var(--primary)] hover:underline cursor-pointer">&larr; Back to Summary</button>
+            <div class="space-y-3">
+              <div>
+                <div class="text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">${esc(grp.badge)}</div>
+                <h2 class="text-sm font-bold text-[var(--foreground)] m-0 mt-0.5">${esc(grp.title)}</h2>
+                <div class="text-[var(--muted-foreground)] mt-0.5">${esc(grp.subtitle)}</div>
+              </div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed m-0">${esc(grp.description)}</p>
+              ${grp.highlights ? `
+                <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] divide-y divide-[var(--border)]">
+                  ${grp.highlights.map(([k, v]) => `<div class="px-3 py-2 flex justify-between gap-2"><span class="text-[var(--muted-foreground)]">${esc(k)}</span><span class="font-medium text-right text-[var(--foreground)]">${esc(v)}</span></div>`).join("")}
+                </div>` : ""}
+              ${members.length ? `
+                <div class="space-y-2 pt-1">
+                  <div class="font-semibold text-[var(--foreground)]">Devices (${members.length})</div>
+                  ${members.map(renderDeviceRow).join("")}
+                </div>` : ""}
+            </div>
+          `;
+          return;
+        }
+        panelContent.innerHTML = renderOverview();
+      } else if (state.activeTab === "pages") {
+        const q = state.searchQuery.trim().toLowerCase();
+        const filtered = PUBLISHED_PAGES.filter(p => {
+          if (!q) return true;
+          return [p.slug, p.title, p.description, p.category, p.author, p.url].filter(Boolean).join(" ").toLowerCase().includes(q);
+        });
+
+        const byCat = {};
+        filtered.forEach(p => {
+          const cat = p.category || "Published Apps";
+          if (!byCat[cat]) byCat[cat] = [];
+          byCat[cat].push(p);
+        });
+
+        if (!filtered.length) {
+          panelContent.innerHTML = `<div class="text-center py-8 text-[var(--muted-foreground)]">No published pages match "<span class="font-mono text-[var(--foreground)]">${esc(q)}</span>".</div>`;
+          return;
+        }
+
+        panelContent.innerHTML = `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-[var(--foreground)] m-0">Published on pages/</h2>
+              <span class="font-mono text-[var(--muted-foreground)]">Private Tailnet</span>
+            </div>
+            <p class="text-[var(--muted-foreground)] m-0">Hosted on CT 104 (<span class="font-mono">192.168.0.143</span> / <span class="font-mono">100.64.0.14</span>) &middot; ${filtered.length} of ${PUBLISHED_PAGES.length} sites</p>
+          </div>
+          ${Object.entries(byCat).map(([cat, list]) => `
+            <div class="space-y-2">
+              <div class="sticky top-0 py-1 bg-[var(--card)] font-semibold text-[var(--muted-foreground)] uppercase tracking-wide flex justify-between">
+                <span>${esc(cat)}</span><span class="font-mono">${list.length}</span>
+              </div>
+              ${list.map(renderPageRow).join("")}
+            </div>
+          `).join("")}
+        `;
+      } else if (state.activeTab === "inventory") {
+        const q = state.searchQuery.trim().toLowerCase();
+        const filtered = ALL_DEVICES.filter(d => {
+          if (!q) return true;
+          const hay = [d.name, d.ip, d.hostname, d.category, d.vendor, d.role, d.tsIp, d.tsDns, d.notes, ...(d.ports || [])].filter(Boolean).join(" ").toLowerCase();
+          return hay.includes(q);
+        });
+
+        const byCat = {};
+        filtered.forEach(d => {
+          if (!byCat[d.category]) byCat[d.category] = [];
+          byCat[d.category].push(d);
+        });
+
+        if (!filtered.length) {
+          panelContent.innerHTML = `<div class="text-center py-8 text-[var(--muted-foreground)]">No LAN devices match "<span class="font-mono text-[var(--foreground)]">${esc(q)}</span>".</div>`;
+          return;
+        }
+
+        panelContent.innerHTML = `
+          <div class="flex items-center justify-between text-[var(--muted-foreground)]">
+            <span>Showing <strong class="text-[var(--foreground)]">${filtered.length}</strong> of ${ALL_DEVICES.length} devices</span>
+            ${q ? `<button onclick="clearSearchBtn.click()" class="text-[var(--primary)] hover:underline cursor-pointer">Clear</button>` : ""}
+          </div>
+          ${Object.entries(byCat).map(([cat, list]) => `
+            <div class="space-y-2">
+              <div class="sticky top-0 py-1 bg-[var(--card)] font-semibold text-[var(--muted-foreground)] uppercase tracking-wide flex justify-between">
+                <span>${esc(cat)}</span><span class="font-mono">${list.length}</span>
+              </div>
+              ${list.map(renderDeviceRow).join("")}
+            </div>
+          `).join("")}
+        `;
+      } else if (state.activeTab === "tailnet") {
+        const peers = ALL_DEVICES.filter(d => d.tsIp);
+        panelContent.innerHTML = `
+          <div class="space-y-3">
+            <div>
+              <h2 class="text-sm font-bold text-[var(--foreground)] m-0">Tailscale Mesh (tailnet.ts.net)</h2>
+              <p class="text-[var(--muted-foreground)] mt-1 m-0">${peers.length} active Tailscale nodes discovered via Tailscale API.</p>
+            </div>
+            <div class="space-y-2">
+              ${peers.map(d => `
+                <div onclick="selectDeviceById('${esc(d.id)}')" class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:border-[var(--chart-2)] transition cursor-pointer space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-[var(--foreground)] truncate">${esc(d.name)}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[11px] font-medium shrink-0" style="background: color-mix(in srgb, ${d.tsNoExpiry ? 'var(--success)' : 'var(--warning)'} 15%, transparent); color: ${d.tsNoExpiry ? 'var(--success)' : 'var(--warning)'};">${d.tsNoExpiry ? "No Expiry" : "Key Expires"}</span>
+                  </div>
+                  <div class="flex items-center justify-between font-mono">
+                    <span style="color: var(--chart-2);">${esc(d.tsIp)}</span>
+                    <span class="text-[var(--muted-foreground)]">LAN ${esc(d.ip)}</span>
+                  </div>
+                  <div class="font-mono text-[var(--muted-foreground)] truncate">${esc(d.tsDns)}</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }
+    }
+
+
+    // =========================================================================
+    // EXPORT VECTOR SVG
+    // =========================================================================
+    document.getElementById("exportSvgBtn").addEventListener("click", () => {
+      const clone = svg.cloneNode(true);
+      clone.setAttribute("width", String(VB_W));
+      clone.setAttribute("height", String(VB_H));
+      clone.querySelector("#viewport").removeAttribute("transform");
+
+      const cs = getComputedStyle(document.documentElement);
+      const vars = [
+        "--background", "--content", "--card", "--sidebar", "--border", "--card-border",
+        "--foreground", "--muted-foreground", "--primary", "--primary-foreground",
+        "--success", "--warning", "--error",
+        "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", "--chart-6"
+      ];
+      let varDecls = vars.map(v => `${v}: ${cs.getPropertyValue(v).trim() || "#888"};`).join("\n      ");
+
+      const bgRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      bgRect.setAttribute("x", "0");
+      bgRect.setAttribute("y", "0");
+      bgRect.setAttribute("width", String(VB_W));
+      bgRect.setAttribute("height", String(VB_H));
+      bgRect.setAttribute("fill", cs.getPropertyValue("--background").trim() || "#111827");
+      clone.insertBefore(bgRect, clone.firstChild);
+
+      const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
+      styleEl.textContent = `
+        svg { ${varDecls} font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+        .ts-ring { opacity: ${document.body.classList.contains("layer-tailscale") ? "1" : "0"}; }
+        .overlay-tailscale { opacity: ${document.body.classList.contains("layer-tailscale") ? "1" : "0"}; }
+        .overlay-syncthing { opacity: ${document.body.classList.contains("layer-syncthing") ? "1" : "0"}; }
+        .overlay-power { opacity: ${document.body.classList.contains("layer-power") ? "1" : "0"}; }
+        .overlay-ha { opacity: ${document.body.classList.contains("layer-ha") ? "1" : "0"}; }
+      `;
+      clone.insertBefore(styleEl, clone.firstChild);
+
+      const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "homelab-network-topology-2026-12-18.svg";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Exported homelab-network-topology-2026-12-18.svg");
+    });
+
+    renderPanel();
+    updateCanvasHighlights();
+  </script>
+</body>
+</html>
